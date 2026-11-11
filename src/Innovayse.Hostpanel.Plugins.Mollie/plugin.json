@@ -1,0 +1,145 @@
+{
+  "manifestVersion": 2,
+  "id": "mollie",
+  "name": "Mollie",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Payments through Mollie's hosted checkout with cards, iDEAL and other local methods, with refunds, cancellation and a verified payment webhook.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#000000",
+  "tags": ["payments", "checkout", "mollie", "ideal", "cards"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Mollie.Application.MolliePaymentGateway",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-mollie#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-mollie/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "capabilities": [
+    "endpoints"
+  ],
+  "api": {
+    "callbacks": [
+      { "method": "post", "path": "/webhook" }
+    ]
+  },
+  "externalOrigins": [
+    "https://www.mollie.com"
+  ],
+  "settings": [
+    {
+      "key": "mode",
+      "label": "setting.mode",
+      "type": "select",
+      "required": true,
+      "default": "test",
+      "description": "setting.mode.help",
+      "options": [
+        { "value": "test", "label": "Test (no real money)" },
+        { "value": "live", "label": "Live (real money)" }
+      ]
+    },
+    {
+      "key": "test_api_key",
+      "label": "setting.testApiKey",
+      "type": "secret",
+      "required": false,
+      "description": "setting.testApiKey.help"
+    },
+    {
+      "key": "live_api_key",
+      "label": "setting.liveApiKey",
+      "type": "secret",
+      "required": false,
+      "description": "setting.liveApiKey.help"
+    },
+    {
+      "key": "currency",
+      "label": "setting.currency",
+      "type": "select",
+      "required": true,
+      "default": "EUR",
+      "description": "setting.currency.help",
+      "options": [
+        { "value": "AED", "label": "AED" },
+        { "value": "AUD", "label": "AUD" },
+        { "value": "BGN", "label": "BGN" },
+        { "value": "BRL", "label": "BRL" },
+        { "value": "CAD", "label": "CAD" },
+        { "value": "CHF", "label": "CHF" },
+        { "value": "CZK", "label": "CZK" },
+        { "value": "DKK", "label": "DKK" },
+        { "value": "EUR", "label": "EUR" },
+        { "value": "GBP", "label": "GBP" },
+        { "value": "HKD", "label": "HKD" },
+        { "value": "HUF", "label": "HUF" },
+        { "value": "ILS", "label": "ILS" },
+        { "value": "ISK", "label": "ISK" },
+        { "value": "JPY", "label": "JPY" },
+        { "value": "MXN", "label": "MXN" },
+        { "value": "MYR", "label": "MYR" },
+        { "value": "NOK", "label": "NOK" },
+        { "value": "NZD", "label": "NZD" },
+        { "value": "PHP", "label": "PHP" },
+        { "value": "PLN", "label": "PLN" },
+        { "value": "RON", "label": "RON" },
+        { "value": "RUB", "label": "RUB" },
+        { "value": "SEK", "label": "SEK" },
+        { "value": "SGD", "label": "SGD" },
+        { "value": "THB", "label": "THB" },
+        { "value": "TWD", "label": "TWD" },
+        { "value": "USD", "label": "USD" },
+        { "value": "ZAR", "label": "ZAR" }
+      ]
+    },
+    {
+      "key": "webhook_url",
+      "label": "setting.webhookUrl",
+      "type": "text",
+      "required": false,
+      "description": "setting.webhookUrl.help"
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.mode": "Mode",
+      "setting.mode.help": "Test uses the test API key and moves no money. Switch to Live only when the live API key is saved.",
+      "setting.testApiKey": "Test API key",
+      "setting.testApiKey.help": "The test API key from the Mollie dashboard, starting with test_. Used while the mode is Test.",
+      "setting.liveApiKey": "Live API key",
+      "setting.liveApiKey.help": "The live API key from the Mollie dashboard, starting with live_. Used while the mode is Live.",
+      "setting.currency": "Currency",
+      "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Mollie.",
+      "setting.webhookUrl": "Webhook URL",
+      "setting.webhookUrl.help": "The public https address Mollie notifies when a payment changes: https://your-panel/api/plugins/mollie/callback/webhook. Leave empty to rely on status checks only."
+    },
+    "ru": {
+      "setting.mode": "Режим",
+      "setting.mode.help": "Режим Test использует тестовый ключ API и не двигает деньги. Переключайтесь на Live только после сохранения боевого ключа.",
+      "setting.testApiKey": "Тестовый ключ API",
+      "setting.testApiKey.help": "Тестовый ключ API из панели Mollie, начинается с test_. Используется в режиме Test.",
+      "setting.liveApiKey": "Боевой ключ API",
+      "setting.liveApiKey.help": "Боевой ключ API из панели Mollie, начинается с live_. Используется в режиме Live.",
+      "setting.currency": "Валюта",
+      "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Mollie.",
+      "setting.webhookUrl": "Адрес вебхука",
+      "setting.webhookUrl.help": "Публичный https-адрес, на который Mollie сообщает об изменении платежа: https://your-panel/api/plugins/mollie/callback/webhook. Если оставить пустым, статус проверяется только запросами."
+    },
+    "hy": {
+      "setting.mode": "Ռեժիմ",
+      "setting.mode.help": "Test ռեժիմը օգտագործում է փորձնական API բանալին և գումար չի տեղափոխում։ Live անցեք միայն իրական բանալին պահելուց հետո։",
+      "setting.testApiKey": "Փորձնական API բանալի",
+      "setting.testApiKey.help": "Mollie վահանակի փորձնական API բանալին, սկսվում է test_-ով։ Օգտագործվում է Test ռեժիմում։",
+      "setting.liveApiKey": "Իրական API բանալի",
+      "setting.liveApiKey.help": "Mollie վահանակի իրական API բանալին, սկսվում է live_-ով։ Օգտագործվում է Live ռեժիմում։",
+      "setting.currency": "Արժույթ",
+      "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Mollie չի առաջարկվում։",
+      "setting.webhookUrl": "Webhook հասցե",
+      "setting.webhookUrl.help": "Հանրային https հասցեն, որին Mollie-ն ծանուցում է վճարման փոփոխության մասին՝ https://your-panel/api/plugins/mollie/callback/webhook։ Դատարկ թողնելու դեպքում կարգավիճակը ստուգվում է միայն հարցումներով։"
+    }
+  }
+}
