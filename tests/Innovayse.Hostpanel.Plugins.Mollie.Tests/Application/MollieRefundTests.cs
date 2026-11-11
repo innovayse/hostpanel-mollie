@@ -251,4 +251,18 @@ public class MollieRefundTests
 
         Assert.Equal(MollieSamples.RefundId, reference);
     }
+
+    /// <summary>An answer for another payment than the one asked about is refused, and no refund call is made.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_RefusesAnAnswerForAnotherPayment()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("paid", id: "tr_OtherPayment"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.RefundAsync(new RefundInstruction(MollieSamples.PaymentId, 100, HostRefundId, AlreadyRefundedMinor: 0), CancellationToken.None));
+
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, MollieSamples.RefundsPath));
+    }
 }

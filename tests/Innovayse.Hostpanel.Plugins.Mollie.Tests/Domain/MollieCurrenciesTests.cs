@@ -48,6 +48,14 @@ public class MollieCurrenciesTests
     [InlineData("EUR", "10.505", null)]
     [InlineData("EUR", "0.001", null)]
     [InlineData("JPY", "10.5", null)]
+    [InlineData("EUR", "-10.50", null)]
+    [InlineData("EUR", "0", null)]
+    [InlineData("EUR", "0.00", null)]
+    [InlineData("EUR", "1,050.00", null)]
+    [InlineData("EUR", " 10.50", null)]
+    [InlineData("EUR", "1e3", null)]
+    [InlineData("EUR", "99999999999999999999999", null)]
+    [InlineData("JPY", "9223372036854775808", null)]
     public void ToMinor_ReadsTheDecimalText(string alpha, string? text, long? expected)
     {
         var currency = MollieCurrencies.FromAlpha(alpha)!;

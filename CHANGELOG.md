@@ -25,5 +25,6 @@ The first release; the version in `plugin.json` and the project is 1.0.0, and th
   Amounts are never rounded.
 - A payment unknown under the key of the mode but known under the key of the other mode is raised as a mode mismatch. Refusals other than a missing payment are raised.
 - A retry of a refund fails closed when the refund list has more pages than the first and the host id is not on it.
+- The plugin icon, the cover and the screenshots show the official Mollie logo from the Mollie logo pack, unaltered.
 - Marketplace listing: a cover and three screenshots in `screenshots/`, with their SVG sources in `design/`, shipped in the package. `PluginListingTests` pins the tags and the images.
 - Unit tests over a fake HTTP handler, a layer architecture test, the house rules in `rules/`, `ci.yml` and a signed `release.yml`.

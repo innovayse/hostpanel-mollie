@@ -178,6 +178,24 @@ public class MollieGetStatusTests
         Assert.DoesNotContain(otherKey, ex.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>When the look under the other mode's key is itself refused (bad key, rate limit, outage), that is raised: the question was not answered, so the payment is not declined.</summary>
+    /// <param name="status">The HTTP status of the answer under the other key.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(429)]
+    [InlineData(503)]
+    public async Task GetStatusAsync_RaisesWhenTheOtherModeLookupIsRefused(int status)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.NotFound, MollieSamples.Error(404, "Not Found"), GatewayHarness.TestApiKey);
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, (HttpStatusCode)status, MollieSamples.Error(status, "Refused"), GatewayHarness.LiveApiKey);
+
+        var ex = await Assert.ThrowsAsync<MollieApiException>(() => harness.Gateway.GetStatusAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Equal(status, ex.HttpStatus);
+    }
+
     /// <summary>A payment unknown under both keys, or with no key saved for the other mode, stays declined.</summary>
     /// <param name="otherKeyIsSaved">Whether the live key is saved.</param>
     /// <returns>A task that completes when the assertions have run.</returns>

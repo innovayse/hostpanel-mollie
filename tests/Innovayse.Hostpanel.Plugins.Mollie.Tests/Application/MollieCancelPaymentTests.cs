@@ -141,6 +141,24 @@ public class MollieCancelPaymentTests
         Assert.Equal(status, ex.HttpStatus);
     }
 
+    /// <summary>When the look under the other mode's key is itself refused (bad key, rate limit, outage), that is raised: the question was not answered, so the payment is not reported as not cancellable.</summary>
+    /// <param name="status">The HTTP status of the answer under the other key.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(429)]
+    [InlineData(503)]
+    public async Task CancelPaymentAsync_RaisesWhenTheOtherModeLookupIsRefused(int status)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.NotFound, MollieSamples.Error(404, "Not Found"), GatewayHarness.TestApiKey);
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, (HttpStatusCode)status, MollieSamples.Error(status, "Refused"), GatewayHarness.LiveApiKey);
+
+        var ex = await Assert.ThrowsAsync<MollieApiException>(() => harness.Gateway.CancelPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Equal(status, ex.HttpStatus);
+    }
+
     /// <summary>A payment unknown under the key of the mode but known under the key of the other mode is a mode mismatch, raised with a clear message that holds no key.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

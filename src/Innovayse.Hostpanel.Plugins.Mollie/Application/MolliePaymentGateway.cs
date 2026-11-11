@@ -207,7 +207,7 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     /// <returns>The Mollie refund id; the same one on a repeat under the same host refund id.</returns>
     /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amountMinor"/> is not above zero.</exception>
-    /// <exception cref="InvalidOperationException">The payment is not paid, is in a currency this plugin does not settle in, or has more refunds than one page lists.</exception>
+    /// <exception cref="InvalidOperationException">The answer is for another payment, the payment is not paid, is in a currency this plugin does not settle in, or has more refunds than one page lists.</exception>
     /// <exception cref="MollieApiException">Mollie refused the refund or could not be reached, or the refund did not happen.</exception>
     private async Task<string> RefundCoreAsync(string gatewayOrderId, long amountMinor, string? hostRefundId, CancellationToken ct)
     {
@@ -219,6 +219,11 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
         var client = CreateClient();
         var payment = await client.GetPaymentAsync(gatewayOrderId, ct);
+        if (!string.Equals(payment.Id, gatewayOrderId, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Mollie: the answer is not for the payment that was asked for, so it cannot be refunded.");
+        }
+
         if (MollieWire.Parse(payment.Status, MolliePaymentStatus.Unknown) != MolliePaymentStatus.Paid)
         {
             throw new InvalidOperationException("Mollie: the payment is not paid, so it cannot be refunded.");
@@ -275,30 +280,30 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     }
 
     /// <summary>
-    /// Called when Mollie does not know a payment under the key of the current mode. If the other mode's key is saved and Mollie
-    /// knows the payment under it, the payment was made in the other mode, which is a setup mistake the administrator must see,
-    /// not a payment that never completed. A failure of this one extra look is not reported: the caller then treats the
-    /// payment as unknown, as it would without a second key.
+    /// Called when Mollie does not know a payment under the key of the current mode. If the key of the other mode is saved and
+    /// Mollie knows the payment under it, the payment was made in the other mode, which is a setup mistake the administrator
+    /// must see, not a payment that never completed. Only a missing payment under the other key counts as "not there"; any other
+    /// answer (a refused key, a rate limit, an outage, a timeout) is raised, since the question was not answered.
     /// </summary>
     /// <param name="paymentId">The Mollie payment id.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the check is done.</returns>
     /// <exception cref="InvalidOperationException">The payment exists under the other mode's key.</exception>
+    /// <exception cref="MollieApiException">Mollie refused the look under the other key for a reason other than a missing payment, or could not be reached.</exception>
     private async Task ThrowWhenInTheOtherModeAsync(string paymentId, CancellationToken ct)
     {
         var mode = ConfiguredMode();
         var other = mode == MollieMode.Test ? MollieMode.Live : MollieMode.Test;
-        var key = ConfiguredApiKey(other);
-        if (key is null || !MollieApiKeys.Matches(other, key))
+        if (!HasUsableApiKey(other))
         {
             return;
         }
 
         try
         {
-            await new MollieApiClient(_http, key, _logger).GetPaymentAsync(paymentId, ct);
+            await CreateClient(other).GetPaymentAsync(paymentId, ct);
         }
-        catch (MollieApiException)
+        catch (MollieApiException ex) when (ex.HttpStatus == NotFoundStatus)
         {
             return;
         }
@@ -307,15 +312,23 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
             $"Mollie: the payment exists in {ModeName(other)} mode, but the plugin is set to {ModeName(mode)} mode. Set the 'mode' setting to match the payment.");
     }
 
-    /// <summary>
-    /// Gets the low-level client for the plugin's current settings. It holds no state beyond the key, so it is built per
-    /// call and a changed setting takes effect at once.
-    /// </summary>
+    /// <summary>Gets the low-level client for the plugin's current mode.</summary>
     /// <returns>A configured <see cref="IMollieApi"/>.</returns>
-    /// <exception cref="InvalidOperationException">The key of the mode is missing or does not belong to the mode.</exception>
+    /// <exception cref="InvalidOperationException">The mode setting is not understood, or the key of the mode is missing or does not belong to it.</exception>
     private IMollieApi CreateClient()
     {
-        var mode = ConfiguredMode();
+        return CreateClient(ConfiguredMode());
+    }
+
+    /// <summary>
+    /// Gets the low-level client for the key of one mode. It holds no state beyond the key, so it is built per call and a
+    /// changed setting takes effect at once. This is the only place a client is built.
+    /// </summary>
+    /// <param name="mode">The mode whose key authorises the calls.</param>
+    /// <returns>A configured <see cref="IMollieApi"/>.</returns>
+    /// <exception cref="InvalidOperationException">The key of the mode is missing or does not belong to the mode.</exception>
+    private IMollieApi CreateClient(MollieMode mode)
+    {
         var settingKey = ApiKeySetting(mode);
         var apiKey = ConfiguredApiKey(mode)
             ?? throw new InvalidOperationException($"Mollie: '{settingKey}' setting is required.");
@@ -327,6 +340,15 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         }
 
         return new MollieApiClient(_http, apiKey, _logger);
+    }
+
+    /// <summary>Tells whether the key of a mode is saved and has the shape of that mode's key.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns><see langword="true"/> when a client for the mode can be built.</returns>
+    private bool HasUsableApiKey(MollieMode mode)
+    {
+        var apiKey = ConfiguredApiKey(mode);
+        return apiKey is not null && MollieApiKeys.Matches(mode, apiKey);
     }
 
     /// <summary>Reads the API key of a mode, without the spaces a pasted key often carries.</summary>

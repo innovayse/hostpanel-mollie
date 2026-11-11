@@ -68,18 +68,27 @@ internal static class MollieCurrencies
     /// <param name="value">The value as Mollie wrote it; may be <see langword="null"/>.</param>
     /// <param name="currency">The currency the value is in.</param>
     /// <returns>
-    /// The amount in minor units, or <see langword="null"/> when the text is missing, not a number, or has more decimals than
-    /// the currency has. It is never rounded: a rounded amount could make a payment look like the invoice amount.
+    /// The amount in minor units, or <see langword="null"/> when the text is missing, is anything but digits with an optional
+    /// decimal point (no sign, no spaces, no thousands separators, no exponent), is zero, does not fit a <see langword="long"/>
+    /// in minor units, or has more decimals than the currency has. It is never rounded: a rounded amount could make a payment
+    /// look like the invoice amount.
     /// </returns>
     public static long? ToMinor(string? value, MollieCurrency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var major))
+        if (!decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var major))
         {
             return null;
         }
 
-        var minor = major * Pow10(currency.MinorExponent);
+        // The limit is checked before the multiplication, so a huge value is refused instead of overflowing.
+        var factor = Pow10(currency.MinorExponent);
+        if (major <= 0 || major > long.MaxValue / factor)
+        {
+            return null;
+        }
+
+        var minor = major * factor;
         return minor == decimal.Truncate(minor) ? (long)minor : null;
     }
 
