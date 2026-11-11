@@ -27,6 +27,9 @@ public class MollieWireTests
     [InlineData("something_new")]
     [InlineData("8")]
     [InlineData("paid,open")]
+    [InlineData("Authorized,Pending")]
+    [InlineData(" paid")]
+    [InlineData("paid ")]
     public void Parse_ReturnsUnknownForAnythingElse(string? raw)
     {
         Assert.Equal(MolliePaymentStatus.Unknown, MollieWire.Parse(raw, MolliePaymentStatus.Unknown));
