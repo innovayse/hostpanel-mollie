@@ -66,7 +66,7 @@ public class MollieApiClientTests
         Assert.Equal("/v2/payments/tr_a%2Fb", Assert.Single(handler.Requests).Path);
     }
 
-    /// <summary>The create call sends the amount as decimal text, the redirect, the webhook, the locale and the idempotency key.</summary>
+    /// <summary>The create call sends the amount as decimal text, the redirect, the locale and the idempotency key.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task CreatePaymentAsync_SendsThePaymentAndTheIdempotencyKey()
@@ -76,7 +76,7 @@ public class MollieApiClientTests
         var instruction = new PaymentInstruction("INV-1", 1050, "https://shop.example.test/back", "Invoice 1", "nl");
 
         var payment = await CreateClient(handler).CreatePaymentAsync(
-            instruction, MollieCurrencies.FromAlpha("EUR")!, GatewayHarness.WebhookUrl, "key-1", CancellationToken.None);
+            instruction, MollieCurrencies.FromAlpha("EUR")!, "key-1", CancellationToken.None);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal("key-1", request.Headers["Idempotency-Key"]);
@@ -84,13 +84,13 @@ public class MollieApiClientTests
         Assert.Contains("\"value\":\"10.50\"", request.Body, StringComparison.Ordinal);
         Assert.Contains("\"description\":\"Invoice 1\"", request.Body, StringComparison.Ordinal);
         Assert.Contains("\"redirectUrl\":\"https://shop.example.test/back\"", request.Body, StringComparison.Ordinal);
-        Assert.Contains("\"webhookUrl\":\"" + GatewayHarness.WebhookUrl + "\"", request.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("webhookUrl", request.Body, StringComparison.Ordinal);
         Assert.Contains("\"locale\":\"nl_NL\"", request.Body, StringComparison.Ordinal);
         Assert.Contains("\"orderNumber\":\"INV-1\"", request.Body, StringComparison.Ordinal);
         Assert.Equal(MollieSamples.PaymentId, payment.Id);
     }
 
-    /// <summary>Without a description the order number stands in, since Mollie requires one; without a webhook or a known language those members are left out.</summary>
+    /// <summary>Without a description the order number stands in, since Mollie requires one; without a known language no locale is sent.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task CreatePaymentAsync_LeavesOutWhatIsNotSet()
@@ -99,11 +99,10 @@ public class MollieApiClientTests
         handler.Reply(HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
         var instruction = new PaymentInstruction("INV-1", 1050, "https://shop.example.test/back", null, "hy");
 
-        await CreateClient(handler).CreatePaymentAsync(instruction, MollieCurrencies.FromAlpha("EUR")!, null, "key-1", CancellationToken.None);
+        await CreateClient(handler).CreatePaymentAsync(instruction, MollieCurrencies.FromAlpha("EUR")!, "key-1", CancellationToken.None);
 
         var body = Assert.Single(handler.Requests).Body;
         Assert.Contains("\"description\":\"INV-1\"", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("webhookUrl", body, StringComparison.Ordinal);
         Assert.DoesNotContain("locale", body, StringComparison.Ordinal);
     }
 
@@ -153,11 +152,12 @@ public class MollieApiClientTests
             HttpStatusCode.OK,
             MollieSamples.RefundList(MollieSamples.Refund("refunded", "host-1"), odd));
 
-        var refunds = await CreateClient(handler).ListRefundsAsync(MollieSamples.PaymentId, CancellationToken.None);
+        var page = await CreateClient(handler).ListRefundsAsync(MollieSamples.PaymentId, CancellationToken.None);
 
-        Assert.Equal(2, refunds.Count);
-        Assert.Equal("host-1", refunds[0].HostRefundId);
-        Assert.Null(refunds[1].HostRefundId);
+        Assert.Equal(2, page.Refunds.Count);
+        Assert.Equal("host-1", page.Refunds[0].HostRefundId);
+        Assert.Null(page.Refunds[1].HostRefundId);
+        Assert.False(page.HasMore);
         Assert.Contains("limit=250", handler.Requests.Single().Query, StringComparison.Ordinal);
     }
 
@@ -169,7 +169,23 @@ public class MollieApiClientTests
         var handler = new FakeHttpMessageHandler();
         handler.Reply(HttpMethod.Get, MollieSamples.RefundsPath, HttpStatusCode.OK, "{\"count\":0,\"_embedded\":{\"refunds\":[]}}");
 
-        Assert.Empty(await CreateClient(handler).ListRefundsAsync(MollieSamples.PaymentId, CancellationToken.None));
+        var page = await CreateClient(handler).ListRefundsAsync(MollieSamples.PaymentId, CancellationToken.None);
+
+        Assert.Empty(page.Refunds);
+        Assert.False(page.HasMore);
+    }
+
+    /// <summary>A refund list with a next page link says there are more refunds than the page holds.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ListRefundsAsync_ReportsThatMoreRefundsExist()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, MollieSamples.RefundsPath, HttpStatusCode.OK, MollieSamples.RefundListWithNextPage(MollieSamples.Refund("refunded")));
+
+        var page = await CreateClient(handler).ListRefundsAsync(MollieSamples.PaymentId, CancellationToken.None);
+
+        Assert.True(page.HasMore);
     }
 
     /// <summary>A refusal is raised with the status and the title, and neither the key nor the free-text detail appears in it.</summary>

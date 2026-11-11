@@ -4,7 +4,7 @@
   "name": "Mollie",
   "version": "1.0.0",
   "author": "Innovayse",
-  "description": "Payments through Mollie's hosted checkout with cards, iDEAL and other local methods, with refunds, cancellation and a verified payment webhook.",
+  "description": "Payments through Mollie's hosted checkout with cards, iDEAL and other local methods, with refunds and cancellation.",
   "type": "Payment",
   "category": "Payment Gateways",
   "color": "#000000",
@@ -19,14 +19,6 @@
   "supportUrl": "https://github.com/innovayse/hostpanel-mollie/issues",
   "showInIntegrations": true,
   "integrationsCategory": "Payment Gateways",
-  "capabilities": [
-    "endpoints"
-  ],
-  "api": {
-    "callbacks": [
-      { "method": "post", "path": "/webhook" }
-    ]
-  },
   "externalOrigins": [
     "https://www.mollie.com"
   ],
@@ -95,13 +87,6 @@
         { "value": "USD", "label": "USD" },
         { "value": "ZAR", "label": "ZAR" }
       ]
-    },
-    {
-      "key": "webhook_url",
-      "label": "setting.webhookUrl",
-      "type": "text",
-      "required": false,
-      "description": "setting.webhookUrl.help"
     }
   ],
   "locales": {
@@ -113,9 +98,7 @@
       "setting.liveApiKey": "Live API key",
       "setting.liveApiKey.help": "The live API key from the Mollie dashboard, starting with live_. Used while the mode is Live.",
       "setting.currency": "Currency",
-      "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Mollie.",
-      "setting.webhookUrl": "Webhook URL",
-      "setting.webhookUrl.help": "The public https address Mollie notifies when a payment changes: https://your-panel/api/plugins/mollie/callback/webhook. Leave empty to rely on status checks only."
+      "setting.currency.help": "The one currency this plugin charges in. Invoices in any other currency are not offered Mollie."
     },
     "ru": {
       "setting.mode": "Режим",
@@ -125,9 +108,7 @@
       "setting.liveApiKey": "Боевой ключ API",
       "setting.liveApiKey.help": "Боевой ключ API из панели Mollie, начинается с live_. Используется в режиме Live.",
       "setting.currency": "Валюта",
-      "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Mollie.",
-      "setting.webhookUrl": "Адрес вебхука",
-      "setting.webhookUrl.help": "Публичный https-адрес, на который Mollie сообщает об изменении платежа: https://your-panel/api/plugins/mollie/callback/webhook. Если оставить пустым, статус проверяется только запросами."
+      "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи. Счета в другой валюте не получают Mollie."
     },
     "hy": {
       "setting.mode": "Ռեժիմ",
@@ -137,9 +118,7 @@
       "setting.liveApiKey": "Իրական API բանալի",
       "setting.liveApiKey.help": "Mollie վահանակի իրական API բանալին, սկսվում է live_-ով։ Օգտագործվում է Live ռեժիմում։",
       "setting.currency": "Արժույթ",
-      "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Mollie չի առաջարկվում։",
-      "setting.webhookUrl": "Webhook հասցե",
-      "setting.webhookUrl.help": "Հանրային https հասցեն, որին Mollie-ն ծանուցում է վճարման փոփոխության մասին՝ https://your-panel/api/plugins/mollie/callback/webhook։ Դատարկ թողնելու դեպքում կարգավիճակը ստուգվում է միայն հարցումներով։"
+      "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում։ Այլ արժույթով հաշիվներին Mollie չի առաջարկվում։"
     }
   }
 }

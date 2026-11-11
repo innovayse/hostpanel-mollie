@@ -103,4 +103,57 @@ public class MollieCancelPaymentTests
 
         Assert.Empty(harness.Handler.Requests);
     }
+
+    /// <summary>A refusal that is not a missing payment (bad key, forbidden, rejected, rate limited) on the read is raised, never answered as not cancellable.</summary>
+    /// <param name="status">The HTTP status.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(422)]
+    [InlineData(429)]
+    public async Task CancelPaymentAsync_RaisesARefusalOnTheReadInsteadOfAnswering(int status)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, (HttpStatusCode)status, MollieSamples.Error(status, "Refused"));
+
+        var ex = await Assert.ThrowsAsync<MollieApiException>(() => harness.Gateway.CancelPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Equal(status, ex.HttpStatus);
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Delete, MollieSamples.PaymentPath));
+    }
+
+    /// <summary>A refusal of the delete other than 422 (bad key, forbidden, rate limited) is raised, not answered as not cancellable.</summary>
+    /// <param name="status">The HTTP status.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(429)]
+    public async Task CancelPaymentAsync_RaisesARefusalOnTheDelete(int status)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("open", cancelable: true));
+        harness.Handler.Reply(HttpMethod.Delete, MollieSamples.PaymentPath, (HttpStatusCode)status, MollieSamples.Error(status, "Refused"));
+
+        var ex = await Assert.ThrowsAsync<MollieApiException>(() => harness.Gateway.CancelPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Equal(status, ex.HttpStatus);
+    }
+
+    /// <summary>A payment unknown under the key of the mode but known under the key of the other mode is a mode mismatch, raised with a clear message that holds no key.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CancelPaymentAsync_RaisesAModeMismatchWhenThePaymentIsInTheOtherMode()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.NotFound, MollieSamples.Error(404, "Not Found"), GatewayHarness.TestApiKey);
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("open", cancelable: true), GatewayHarness.LiveApiKey);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Gateway.CancelPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Contains("live mode", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayHarness.LiveApiKey, ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Delete, MollieSamples.PaymentPath));
+    }
 }

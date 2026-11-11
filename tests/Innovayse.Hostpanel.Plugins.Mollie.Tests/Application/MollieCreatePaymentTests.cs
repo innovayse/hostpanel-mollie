@@ -26,10 +26,10 @@ public class MollieCreatePaymentTests
         Assert.Equal(MollieSamples.CheckoutUrl, session.RedirectUrl);
     }
 
-    /// <summary>The body carries the configured currency, the amount in decimal text and the configured webhook address.</summary>
+    /// <summary>The body carries the configured currency and the amount in the decimal text of that currency, and no webhook address.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task CreatePaymentAsync_SendsTheConfiguredCurrencyAndWebhook()
+    public async Task CreatePaymentAsync_SendsTheConfiguredCurrency()
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { [MollieConfigKeys.Currency] = "JPY" });
         harness.Handler.Reply(HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
@@ -39,35 +39,7 @@ public class MollieCreatePaymentTests
         var body = Assert.Single(harness.Handler.Requests).Body;
         Assert.Contains("\"currency\":\"JPY\"", body, StringComparison.Ordinal);
         Assert.Contains("\"value\":\"1050\"", body, StringComparison.Ordinal);
-        Assert.Contains("\"webhookUrl\":\"" + GatewayHarness.WebhookUrl + "\"", body, StringComparison.Ordinal);
-    }
-
-    /// <summary>With no webhook setting the payment is created without a webhook address.</summary>
-    /// <returns>A task that completes when the assertions have run.</returns>
-    [Fact]
-    public async Task CreatePaymentAsync_OmitsTheWebhookWhenNoneIsConfigured()
-    {
-        var harness = new GatewayHarness(new Dictionary<string, string?> { [MollieConfigKeys.WebhookUrl] = null });
-        harness.Handler.Reply(HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
-
-        await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
-
-        Assert.DoesNotContain("webhookUrl", Assert.Single(harness.Handler.Requests).Body, StringComparison.Ordinal);
-    }
-
-    /// <summary>A webhook setting that is not an https address is refused before any call.</summary>
-    /// <param name="value">The setting.</param>
-    /// <returns>A task that completes when the assertions have run.</returns>
-    [Theory]
-    [InlineData("http://panel.example.test/hook")]
-    [InlineData("/api/plugins/mollie/callback/webhook")]
-    public async Task CreatePaymentAsync_RefusesAWebhookThatIsNotHttps(string value)
-    {
-        var harness = new GatewayHarness(new Dictionary<string, string?> { [MollieConfigKeys.WebhookUrl] = value });
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None));
-
-        Assert.Empty(harness.Handler.Requests);
+        Assert.DoesNotContain("webhookUrl", body, StringComparison.Ordinal);
     }
 
     /// <summary>A retry of the same request repeats the idempotency key, and a changed amount does not.</summary>

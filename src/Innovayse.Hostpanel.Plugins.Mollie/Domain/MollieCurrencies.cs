@@ -39,9 +39,6 @@ internal static class MollieCurrencies
         new("ZAR", "710", 2),
     ];
 
-    /// <summary>Gets every supported currency.</summary>
-    public static IReadOnlyList<MollieCurrency> All => Supported;
-
     /// <summary>Finds a currency by its alphabetic code.</summary>
     /// <param name="alpha">The code, in any case; may be <see langword="null"/>.</param>
     /// <returns>The currency, or <see langword="null"/> when Mollie does not settle in it.</returns>
@@ -67,10 +64,13 @@ internal static class MollieCurrencies
         return major.ToString("F" + currency.MinorExponent.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Reads Mollie's decimal text back into minor units.</summary>
+    /// <summary>Reads Mollie's decimal text back into minor units, exactly.</summary>
     /// <param name="value">The value as Mollie wrote it; may be <see langword="null"/>.</param>
     /// <param name="currency">The currency the value is in.</param>
-    /// <returns>The amount in minor units, or <see langword="null"/> when the text is missing or not a number.</returns>
+    /// <returns>
+    /// The amount in minor units, or <see langword="null"/> when the text is missing, not a number, or has more decimals than
+    /// the currency has. It is never rounded: a rounded amount could make a payment look like the invoice amount.
+    /// </returns>
     public static long? ToMinor(string? value, MollieCurrency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
@@ -79,7 +79,8 @@ internal static class MollieCurrencies
             return null;
         }
 
-        return (long)decimal.Round(major * Pow10(currency.MinorExponent), 0, MidpointRounding.AwayFromZero);
+        var minor = major * Pow10(currency.MinorExponent);
+        return minor == decimal.Truncate(minor) ? (long)minor : null;
     }
 
     /// <summary>Gets ten to the power of a small non-negative exponent as an exact decimal.</summary>

@@ -9,12 +9,11 @@ internal interface IMollieApi
     /// <summary>Creates a payment. Mollie answers with the payment id and the checkout page to send the payer to.</summary>
     /// <param name="instruction">The payment to start.</param>
     /// <param name="currency">The currency to charge in.</param>
-    /// <param name="webhookUrl">The address Mollie notifies when the payment changes, or <see langword="null"/> for none.</param>
     /// <param name="idempotencyKey">The idempotency key; the same key returns the first payment instead of creating another.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The created payment.</returns>
     Task<MolliePayment> CreatePaymentAsync(
-        PaymentInstruction instruction, MollieCurrency currency, string? webhookUrl, string idempotencyKey, CancellationToken ct);
+        PaymentInstruction instruction, MollieCurrency currency, string idempotencyKey, CancellationToken ct);
 
     /// <summary>Reads a payment.</summary>
     /// <param name="paymentId">The Mollie payment id.</param>
@@ -39,9 +38,9 @@ internal interface IMollieApi
     Task<MollieRefund> CreateRefundAsync(
         string paymentId, MollieCurrency currency, long amountMinor, string? hostRefundId, string idempotencyKey, CancellationToken ct);
 
-    /// <summary>Lists the refunds of a payment.</summary>
+    /// <summary>Lists the refunds of a payment, one page.</summary>
     /// <param name="paymentId">The Mollie payment id.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The refunds, empty when there are none.</returns>
-    Task<IReadOnlyList<MollieRefund>> ListRefundsAsync(string paymentId, CancellationToken ct);
+    /// <returns>The first page of refunds, which says whether more exist.</returns>
+    Task<MollieRefundPage> ListRefundsAsync(string paymentId, CancellationToken ct);
 }

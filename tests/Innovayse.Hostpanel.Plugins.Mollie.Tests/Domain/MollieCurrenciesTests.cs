@@ -34,7 +34,7 @@ public class MollieCurrenciesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => MollieCurrencies.ToValueText(minor, currency));
     }
 
-    /// <summary>Decimal text is read back to the same minor units, and a missing or broken text is no amount.</summary>
+    /// <summary>Decimal text is read back to the same minor units, and a missing or broken text, or one with more decimals than the currency has, is no amount (never rounded).</summary>
     /// <param name="alpha">The currency.</param>
     /// <param name="text">The text Mollie wrote.</param>
     /// <param name="expected">The minor units, or <see langword="null"/>.</param>
@@ -42,8 +42,12 @@ public class MollieCurrenciesTests
     [InlineData("EUR", "10.50", 1050L)]
     [InlineData("EUR", "0.05", 5L)]
     [InlineData("JPY", "1050", 1050L)]
+    [InlineData("EUR", "10.500", 1050L)]
     [InlineData("EUR", null, null)]
     [InlineData("EUR", "ten", null)]
+    [InlineData("EUR", "10.505", null)]
+    [InlineData("EUR", "0.001", null)]
+    [InlineData("JPY", "10.5", null)]
     public void ToMinor_ReadsTheDecimalText(string alpha, string? text, long? expected)
     {
         var currency = MollieCurrencies.FromAlpha(alpha)!;
@@ -58,13 +62,5 @@ public class MollieCurrenciesTests
         Assert.Equal("978", MollieCurrencies.FromAlpha("eur")!.Numeric);
         Assert.Null(MollieCurrencies.FromAlpha("AMD"));
         Assert.Null(MollieCurrencies.FromAlpha(null));
-    }
-
-    /// <summary>No code is listed twice, so a lookup is never ambiguous.</summary>
-    [Fact]
-    public void All_ListsEveryCodeOnce()
-    {
-        Assert.Equal(MollieCurrencies.All.Count, MollieCurrencies.All.Select(c => c.Alpha).Distinct().Count());
-        Assert.Equal(MollieCurrencies.All.Count, MollieCurrencies.All.Select(c => c.Numeric).Distinct().Count());
     }
 }

@@ -20,9 +20,8 @@ internal static class MollieRequests
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
-    /// <param name="webhookUrl">The address Mollie notifies; <see langword="null"/> to leave it out.</param>
     /// <returns>The JSON body.</returns>
-    public static string CreatePayment(PaymentInstruction instruction, MollieCurrency currency, string? webhookUrl)
+    public static string CreatePayment(PaymentInstruction instruction, MollieCurrency currency)
     {
         var body = new JsonObject
         {
@@ -31,11 +30,6 @@ internal static class MollieRequests
             ["redirectUrl"] = instruction.ReturnUrl,
             ["metadata"] = new JsonObject { [OrderNumberMember] = instruction.OrderNumber },
         };
-        if (!string.IsNullOrWhiteSpace(webhookUrl))
-        {
-            body["webhookUrl"] = webhookUrl;
-        }
-
         if (MollieLocales.Resolve(instruction.Language) is { } locale)
         {
             body["locale"] = locale;

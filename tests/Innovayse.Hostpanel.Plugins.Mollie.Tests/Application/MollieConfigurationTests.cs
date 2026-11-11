@@ -90,6 +90,19 @@ public class MollieConfigurationTests
         Assert.Empty(harness.Handler.Requests);
     }
 
+    /// <summary>A key pasted with spaces or a line break around it is trimmed before it is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ApiKey_IsTrimmed()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [MollieConfigKeys.TestApiKey] = "  " + GatewayHarness.TestApiKey + "\n" });
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("open"));
+
+        await harness.Gateway.GetStatusAsync(MollieSamples.PaymentId, CancellationToken.None);
+
+        Assert.Equal("Bearer " + GatewayHarness.TestApiKey, Assert.Single(harness.Handler.Requests).Headers["Authorization"]);
+    }
+
     /// <summary>The currency setting decides the numeric code the host compares invoices against.</summary>
     /// <param name="alpha">The currency setting.</param>
     /// <param name="numeric">The expected numeric code.</param>

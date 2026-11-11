@@ -1,6 +1,4 @@
-using System.Text;
 using Hostpanel.Sdk.Base;
-using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Mollie.Application.Interfaces;
@@ -9,7 +7,6 @@ using Innovayse.Hostpanel.Plugins.Mollie.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Webhooks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -18,17 +15,14 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Application;
 /// <summary>
 /// Mollie payment gateway plugin. A payment is a Mollie payment the payer completes on Mollie's own checkout page; the
 /// plugin reads its state when the host asks for the status, cancels it while it is unsettled, and refunds it on request.
-/// It also answers the Mollie webhook the host forwards to the callback route declared in <c>plugin.json</c>
-/// (<see cref="IPluginEndpoints"/>). Configured from the admin Integrations page through the
-/// <c>integration:mollie:*</c> settings.
+/// It has no webhook: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of
+/// <see cref="GetStatusAsync"/>, which always reads Mollie's own state. Configured from the admin Integrations page
+/// through the <c>integration:mollie:*</c> settings.
 /// </summary>
-public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlugin, IPluginEndpoints
+public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "mollie";
-
-    /// <summary>The callback path declared in <c>plugin.json</c> under <c>api.callbacks</c>; the host serves it at <c>/api/plugins/mollie/callback/webhook</c>.</summary>
-    public const string WebhookRoute = "/webhook";
 
     /// <summary>The currency used until an administrator picks another, so a fresh install charges nothing unexpected.</summary>
     private const string DefaultCurrency = "EUR";
@@ -44,21 +38,6 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
     /// <summary>The HTTP status Mollie answers when a payment cannot be cancelled.</summary>
     private const int UnprocessableStatus = 422;
-
-    /// <summary>The media type of every webhook answer: Mollie reads only the status.</summary>
-    private const string TextPlain = "text/plain; charset=utf-8";
-
-    /// <summary>The acknowledgement body of an accepted delivery.</summary>
-    private const string Acknowledged = "OK";
-
-    /// <summary>The body of a delivery without a usable payment id.</summary>
-    private const string InvalidPaymentId = "Invalid payment id";
-
-    /// <summary>The body of a delivery for a payment Mollie does not know under the configured key.</summary>
-    private const string UnknownPayment = "Unknown payment";
-
-    /// <summary>The body answered when Mollie could not be asked, so Mollie sends the delivery again.</summary>
-    private const string Unavailable = "Verification is unavailable";
 
     /// <summary>Structured logger, also passed through to the API client.</summary>
     private readonly ILogger<MolliePaymentGateway> _logger;
@@ -110,12 +89,10 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         }
 
         var currency = ConfiguredCurrency();
-        var webhookUrl = ConfiguredWebhookUrl();
         var payment = await CreateClient().CreatePaymentAsync(
             instruction,
             currency,
-            webhookUrl,
-            MollieRequestIds.ForPayment(instruction.OrderNumber, instruction.AmountMinor, currency.Alpha, instruction.ReturnUrl, webhookUrl),
+            MollieRequestIds.ForPayment(instruction.OrderNumber, instruction.AmountMinor, currency.Alpha, instruction.ReturnUrl),
             ct);
 
         // The payer is sent to whatever address Mollie names; only a Mollie address may be handed to the host.
@@ -128,22 +105,26 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">Mollie does not know the payment under the key of the mode, but does under the other mode's key.</exception>
     public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
 
         try
         {
-            return MolliePaymentStatusMapper.Map(await CreateClient().GetPaymentAsync(gatewayOrderId, ct));
+            return MolliePaymentStatusMapper.Map(await CreateClient().GetPaymentAsync(gatewayOrderId, ct), gatewayOrderId, _logger);
         }
         catch (MollieApiException ex) when (ex.HttpStatus == NotFoundStatus)
         {
+            await ThrowWhenInTheOtherModeAsync(gatewayOrderId, ct);
+
             // The payment is unknown to Mollie: treated as declined, like a payment that never completed.
             return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, ex.Title);
         }
     }
 
     /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException">Mollie does not know the payment under the key of the mode, but does under the other mode's key.</exception>
     public async Task<PaymentCancelResult> CancelPaymentAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
@@ -156,6 +137,8 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         }
         catch (MollieApiException ex) when (ex.HttpStatus == NotFoundStatus)
         {
+            await ThrowWhenInTheOtherModeAsync(gatewayOrderId, ct);
+
             // A payment Mollie does not know holds nothing to cancel.
             return new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null);
         }
@@ -208,50 +191,12 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         return await RefundCoreAsync(instruction.GatewayOrderId, instruction.AmountMinor, instruction.RefundId, ct);
     }
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Mollie posts only the payment id, so the plugin takes nothing from the request on trust: it fetches the payment from
-    /// Mollie with the configured key and the answer decides. 200 for a payment Mollie confirms, 400 for a body without a
-    /// usable id or a payment Mollie does not know, 500 when Mollie could not be asked (so Mollie sends the delivery again).
-    /// The SDK gives a callback no way to settle a payment, so the delivery never decides a payment's state: payments
-    /// settle through <see cref="GetStatusAsync"/>, which the host's reconciliation polls and which always reads Mollie.
-    /// </remarks>
-    public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    /// <summary>Tells whether a refund status is one that moves, or has moved, money back.</summary>
+    /// <param name="status">The parsed refund status.</param>
+    /// <returns><see langword="false"/> for a failed, cancelled or unknown status, which must never be reported as done.</returns>
+    private static bool IsAccepted(MollieRefundStatus status)
     {
-        ArgumentNullException.ThrowIfNull(call);
-
-        if (call.Area != PluginArea.Callback || call.Method != PluginRouteMethod.Post || call.Route != WebhookRoute)
-        {
-            // The host only forwards declared callback routes; this guards a call made some other way.
-            return PluginReply.Problem(404, "route_not_found");
-        }
-
-        var paymentId = MollieWebhookParser.ParsePaymentId(call.Body.Span);
-        if (paymentId is null)
-        {
-            return Text(400, InvalidPaymentId);
-        }
-
-        MolliePayment payment;
-        try
-        {
-            payment = await CreateClient().GetPaymentAsync(paymentId, ct);
-        }
-        catch (MollieApiException ex) when (ex.HttpStatus == NotFoundStatus)
-        {
-            _logger.LogWarning("A Mollie webhook named a payment Mollie does not know and was ignored");
-            return Text(400, UnknownPayment);
-        }
-        catch (Exception ex) when (ex is MollieApiException or InvalidOperationException)
-        {
-            // Neither a confirmation nor a rejection: a non 2xx answer makes Mollie deliver again. Only the exception type
-            // is logged, since its text can carry a vendor answer.
-            _logger.LogError("A Mollie webhook could not be verified: {Failure}", ex.GetType().Name);
-            return Text(500, Unavailable);
-        }
-
-        _logger.LogInformation("Mollie payment {PaymentId} was reported and reads {Status}", paymentId, payment.Status);
-        return Text(200, Acknowledged);
+        return status is MollieRefundStatus.Queued or MollieRefundStatus.Pending or MollieRefundStatus.Processing or MollieRefundStatus.Refunded;
     }
 
     /// <summary>Refunds a paid payment.</summary>
@@ -262,7 +207,7 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     /// <returns>The Mollie refund id; the same one on a repeat under the same host refund id.</returns>
     /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amountMinor"/> is not above zero.</exception>
-    /// <exception cref="InvalidOperationException">The payment is not paid, so there is nothing to refund.</exception>
+    /// <exception cref="InvalidOperationException">The payment is not paid, is in a currency this plugin does not settle in, or has more refunds than one page lists.</exception>
     /// <exception cref="MollieApiException">Mollie refused the refund or could not be reached, or the refund did not happen.</exception>
     private async Task<string> RefundCoreAsync(string gatewayOrderId, long amountMinor, string? hostRefundId, CancellationToken ct)
     {
@@ -274,50 +219,92 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
         var client = CreateClient();
         var payment = await client.GetPaymentAsync(gatewayOrderId, ct);
-        var currency = MollieCurrencies.FromAlpha(payment.CurrencyCode);
-        if (currency is null || MollieWire.Parse(payment.Status, MolliePaymentStatus.Unknown) != MolliePaymentStatus.Paid)
+        if (MollieWire.Parse(payment.Status, MolliePaymentStatus.Unknown) != MolliePaymentStatus.Paid)
         {
             throw new InvalidOperationException("Mollie: the payment is not paid, so it cannot be refunded.");
         }
 
+        var currency = MollieCurrencies.FromAlpha(payment.CurrencyCode)
+            ?? throw new InvalidOperationException("Mollie: the payment is in a currency this plugin does not settle in, so it cannot be refunded.");
+
         if (hostRefundId is not null)
         {
-            // A refund already made under this id is the answer of a retry; the idempotency key alone only covers a short time.
-            var earlier = (await client.ListRefundsAsync(gatewayOrderId, ct))
-                .FirstOrDefault(r => r.HostRefundId == hostRefundId && IsAccepted(r));
-            if (earlier?.Id is not null)
+            var earlier = await FindEarlierRefundAsync(client, gatewayOrderId, hostRefundId, ct);
+            if (earlier is not null)
             {
-                return earlier.Id;
+                return earlier;
             }
         }
 
         var key = hostRefundId is null ? MollieRequestIds.ForRefund() : MollieRequestIds.ForRefund(hostRefundId);
         var refund = await client.CreateRefundAsync(gatewayOrderId, currency, amountMinor, hostRefundId, key, ct);
-        if (string.IsNullOrEmpty(refund.Id) || !IsAccepted(refund))
+        var status = MollieWire.Parse(refund.Status, MollieRefundStatus.Unknown);
+        if (string.IsNullOrEmpty(refund.Id) || !IsAccepted(status))
         {
-            _logger.LogWarning("Mollie refund of payment {PaymentId} ended with status {Status}", gatewayOrderId, refund.Status);
-            throw new MollieApiException("create refund", MollieApiException.TransportFailure, refund.Status);
+            _logger.LogWarning("Mollie refund of payment {PaymentId} ended with status {Status}", gatewayOrderId, status);
+            throw new MollieApiException("create refund", MollieApiException.TransportFailure, status.ToString());
         }
 
         return refund.Id;
     }
 
-    /// <summary>Tells whether a refund is one that moves, or has moved, money back.</summary>
-    /// <param name="refund">The refund as Mollie reports it.</param>
-    /// <returns><see langword="false"/> for a failed, cancelled or unknown status, which must never be reported as done.</returns>
-    private static bool IsAccepted(MollieRefund refund)
+    /// <summary>Looks for a refund already made under the host's refund id, which is the answer of a retry.</summary>
+    /// <param name="client">The client to ask with.</param>
+    /// <param name="paymentId">The Mollie payment id.</param>
+    /// <param name="hostRefundId">The host's refund id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The id of the earlier refund, or <see langword="null"/> when none was made.</returns>
+    /// <exception cref="InvalidOperationException">The id is not on the first page and more pages exist, so a retry cannot be told from a new refund.</exception>
+    private static async Task<string?> FindEarlierRefundAsync(IMollieApi client, string paymentId, string hostRefundId, CancellationToken ct)
     {
-        return MollieWire.Parse(refund.Status, MollieRefundStatus.Unknown)
-            is MollieRefundStatus.Queued or MollieRefundStatus.Pending or MollieRefundStatus.Processing or MollieRefundStatus.Refunded;
+        var page = await client.ListRefundsAsync(paymentId, ct);
+        var earlier = page.Refunds.FirstOrDefault(
+            r => r.HostRefundId == hostRefundId && IsAccepted(MollieWire.Parse(r.Status, MollieRefundStatus.Unknown)));
+        if (earlier?.Id is not null)
+        {
+            return earlier.Id;
+        }
+
+        // Failing closed: refunding again could pay the payer twice.
+        if (page.HasMore)
+        {
+            throw new InvalidOperationException("Mollie: the payment has more refunds than one page lists, so a retry cannot be told from a new refund.");
+        }
+
+        return null;
     }
 
-    /// <summary>Builds a plain text answer.</summary>
-    /// <param name="status">The HTTP status.</param>
-    /// <param name="body">The text.</param>
-    /// <returns>The raw reply.</returns>
-    private static PluginReply Text(int status, string body)
+    /// <summary>
+    /// Called when Mollie does not know a payment under the key of the current mode. If the other mode's key is saved and Mollie
+    /// knows the payment under it, the payment was made in the other mode, which is a setup mistake the administrator must see,
+    /// not a payment that never completed. A failure of this one extra look is not reported: the caller then treats the
+    /// payment as unknown, as it would without a second key.
+    /// </summary>
+    /// <param name="paymentId">The Mollie payment id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the check is done.</returns>
+    /// <exception cref="InvalidOperationException">The payment exists under the other mode's key.</exception>
+    private async Task ThrowWhenInTheOtherModeAsync(string paymentId, CancellationToken ct)
     {
-        return PluginReply.Raw(status, Encoding.UTF8.GetBytes(body), TextPlain);
+        var mode = ConfiguredMode();
+        var other = mode == MollieMode.Test ? MollieMode.Live : MollieMode.Test;
+        var key = ConfiguredApiKey(other);
+        if (key is null || !MollieApiKeys.Matches(other, key))
+        {
+            return;
+        }
+
+        try
+        {
+            await new MollieApiClient(_http, key, _logger).GetPaymentAsync(paymentId, ct);
+        }
+        catch (MollieApiException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            $"Mollie: the payment exists in {ModeName(other)} mode, but the plugin is set to {ModeName(mode)} mode. Set the 'mode' setting to match the payment.");
     }
 
     /// <summary>
@@ -329,8 +316,9 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     private IMollieApi CreateClient()
     {
         var mode = ConfiguredMode();
-        var settingKey = mode == MollieMode.Test ? MollieConfigKeys.TestApiKey : MollieConfigKeys.LiveApiKey;
-        var apiKey = Require(settingKey);
+        var settingKey = ApiKeySetting(mode);
+        var apiKey = ConfiguredApiKey(mode)
+            ?? throw new InvalidOperationException($"Mollie: '{settingKey}' setting is required.");
 
         // A live key in test mode (or the reverse) is refused before any call; the message names the setting, never the key.
         if (!MollieApiKeys.Matches(mode, apiKey))
@@ -339,6 +327,31 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         }
 
         return new MollieApiClient(_http, apiKey, _logger);
+    }
+
+    /// <summary>Reads the API key of a mode, without the spaces a pasted key often carries.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The trimmed key, or <see langword="null"/> when the setting is empty.</returns>
+    private string? ConfiguredApiKey(MollieMode mode)
+    {
+        var value = GetConfig(ApiKeySetting(mode))?.Trim();
+        return string.IsNullOrEmpty(value) ? null : value;
+    }
+
+    /// <summary>Gets the setting key that holds the API key of a mode.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The setting key.</returns>
+    private static string ApiKeySetting(MollieMode mode)
+    {
+        return mode == MollieMode.Test ? MollieConfigKeys.TestApiKey : MollieConfigKeys.LiveApiKey;
+    }
+
+    /// <summary>Gets the name of a mode as the <c>mode</c> setting writes it.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The name.</returns>
+    private static string ModeName(MollieMode mode)
+    {
+        return mode == MollieMode.Test ? TestModeName : LiveModeName;
     }
 
     /// <summary>Reads the <c>mode</c> setting; an empty one means test, so a half-configured plugin moves no real money.</summary>
@@ -369,36 +382,5 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         var alpha = string.IsNullOrWhiteSpace(raw) ? DefaultCurrency : raw.Trim();
         return MollieCurrencies.FromAlpha(alpha)
             ?? throw new InvalidOperationException($"Mollie: '{alpha}' is not a currency Mollie settles in.");
-    }
-
-    /// <summary>Reads the optional <c>webhook_url</c> setting.</summary>
-    /// <returns>The address, or <see langword="null"/> when the setting is empty and Mollie is not given one.</returns>
-    /// <exception cref="InvalidOperationException">The setting is not an absolute https address.</exception>
-    private string? ConfiguredWebhookUrl()
-    {
-        var raw = GetConfig(MollieConfigKeys.WebhookUrl)?.Trim();
-        if (string.IsNullOrEmpty(raw))
-        {
-            return null;
-        }
-
-        if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-        {
-            throw new InvalidOperationException($"Mollie: the '{MollieConfigKeys.WebhookUrl}' setting must be an absolute https address.");
-        }
-
-        return raw;
-    }
-
-    /// <summary>Reads a required setting, throwing when it is not configured.</summary>
-    /// <param name="key">The setting key.</param>
-    /// <returns>The setting's value.</returns>
-    /// <exception cref="InvalidOperationException">The setting is missing or empty.</exception>
-    private string Require(string key)
-    {
-        var value = GetConfig(key);
-        return string.IsNullOrWhiteSpace(value)
-            ? throw new InvalidOperationException($"Mollie: '{key}' setting is required.")
-            : value;
     }
 }

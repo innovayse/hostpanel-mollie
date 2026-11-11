@@ -26,18 +26,25 @@ internal static class MollieSamples
 
     /// <summary>Builds a payment answer.</summary>
     /// <param name="status">The payment status word.</param>
-    /// <param name="value">The amount as decimal text.</param>
+    /// <param name="value">The amount as decimal text, or <see langword="null"/> to leave the amount out.</param>
     /// <param name="currency">The alphabetic currency code.</param>
     /// <param name="cancelable">Whether Mollie says the payment can be cancelled.</param>
     /// <param name="checkoutUrl">The checkout address, or <see langword="null"/> to leave the link out.</param>
+    /// <param name="id">The payment id the answer carries.</param>
     /// <returns>The JSON.</returns>
     public static string Payment(
-        string status, string value = "10.50", string currency = "EUR", bool cancelable = false, string? checkoutUrl = CheckoutUrl)
+        string status,
+        string? value = "10.50",
+        string currency = "EUR",
+        bool cancelable = false,
+        string? checkoutUrl = CheckoutUrl,
+        string id = PaymentId)
     {
         var links = checkoutUrl is null ? "{}" : "{\"checkout\":{\"href\":\"" + checkoutUrl + "\",\"type\":\"text/html\"}}";
+        var amount = value is null ? string.Empty : ",\"amount\":{\"currency\":\"" + currency + "\",\"value\":\"" + value + "\"}";
         var flag = cancelable ? "true" : "false";
-        return "{\"resource\":\"payment\",\"id\":\"" + PaymentId + "\",\"status\":\"" + status + "\",\"isCancelable\":" + flag
-            + ",\"amount\":{\"currency\":\"" + currency + "\",\"value\":\"" + value + "\"},\"_links\":" + links + "}";
+        return "{\"resource\":\"payment\",\"id\":\"" + id + "\",\"status\":\"" + status + "\",\"isCancelable\":" + flag
+            + amount + ",\"_links\":" + links + "}";
     }
 
     /// <summary>Builds a refund answer.</summary>
@@ -53,10 +60,19 @@ internal static class MollieSamples
 
     /// <summary>Builds the answer of the refund list.</summary>
     /// <param name="refunds">The refund objects to embed, already written as JSON.</param>
-    /// <returns>The JSON.</returns>
+    /// <returns>The JSON, with no next page.</returns>
     public static string RefundList(params string[] refunds)
     {
-        return "{\"count\":" + refunds.Length + ",\"_embedded\":{\"refunds\":[" + string.Join(",", refunds) + "]}}";
+        return "{\"count\":" + refunds.Length + ",\"_embedded\":{\"refunds\":[" + string.Join(",", refunds) + "]},\"_links\":{\"next\":null}}";
+    }
+
+    /// <summary>Builds the answer of a refund list that has a next page.</summary>
+    /// <param name="refunds">The refund objects to embed, already written as JSON.</param>
+    /// <returns>The JSON, with a next page link.</returns>
+    public static string RefundListWithNextPage(params string[] refunds)
+    {
+        return "{\"count\":" + refunds.Length + ",\"_embedded\":{\"refunds\":[" + string.Join(",", refunds)
+            + "]},\"_links\":{\"next\":{\"href\":\"https://api.mollie.com/v2/payments/" + PaymentId + "/refunds?from=re_next\"}}}";
     }
 
     /// <summary>Builds an error answer the way Mollie writes it, with a detail the plugin must never repeat.</summary>

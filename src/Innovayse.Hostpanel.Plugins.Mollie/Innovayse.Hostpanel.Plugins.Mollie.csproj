@@ -3,7 +3,7 @@
     <AssemblyName>Innovayse.Hostpanel.Plugins.Mollie</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Mollie</RootNamespace>
     <Version>1.0.0</Version>
-    <Description>Mollie payment gateway plugin for Hostpanel: hosted checkout, refunds, cancellation and webhook handling.</Description>
+    <Description>Mollie payment gateway plugin for Hostpanel: hosted checkout, refunds and cancellation.</Description>
   </PropertyGroup>
 
   <ItemGroup>

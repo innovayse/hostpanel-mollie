@@ -199,4 +199,56 @@ public class MollieRefundTests
 
         Assert.Empty(harness.Handler.Requests);
     }
+
+    /// <summary>A payment in a currency the plugin does not settle in is refused with a message of its own, apart from the not-paid one.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_RefusesAPaymentInAnUnknownCurrencyWithItsOwnMessage()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("paid", "10.50", "AMD"));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.RefundAsync(new RefundInstruction(MollieSamples.PaymentId, 100, HostRefundId, AlreadyRefundedMinor: 0), CancellationToken.None));
+
+        Assert.Contains("currency", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("not paid", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>When the refund list has more pages and the host id is not on the first, the refund fails closed instead of risking a second one.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_FailsClosedWhenTheRefundListHasMorePages()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("paid"));
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            MollieSamples.RefundsPath,
+            HttpStatusCode.OK,
+            MollieSamples.RefundListWithNextPage(MollieSamples.Refund("refunded", "another-id", "re_other")));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.RefundAsync(new RefundInstruction(MollieSamples.PaymentId, 400, HostRefundId, AlreadyRefundedMinor: 0), CancellationToken.None));
+
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Post, MollieSamples.RefundsPath));
+    }
+
+    /// <summary>When the refund list has more pages but the host id is on the first, the earlier refund is the answer.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_FindsTheEarlierRefundOnAPageThatHasMore()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("paid"));
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            MollieSamples.RefundsPath,
+            HttpStatusCode.OK,
+            MollieSamples.RefundListWithNextPage(MollieSamples.Refund("refunded", HostRefundId)));
+
+        var reference = await harness.Gateway.RefundAsync(new RefundInstruction(MollieSamples.PaymentId, 400, HostRefundId, AlreadyRefundedMinor: 400), CancellationToken.None);
+
+        Assert.Equal(MollieSamples.RefundId, reference);
+    }
 }

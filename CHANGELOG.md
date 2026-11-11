@@ -18,9 +18,12 @@ The first release; the version in `plugin.json` and the project is 1.0.0, and th
 - Cancellation of an unsettled payment (`IPaymentCancelPlugin`), with the three outcomes the host understands.
 - Full and partial refunds of a paid payment, safe to retry: the host's refund id is the idempotency key and is also kept in the refund's metadata and looked up
   on a retry.
-- Typed settings: mode, test and live API keys (secrets, checked against the mode), currency and webhook address, with English, Russian and Armenian texts and the
+- Typed settings: mode, test and live API keys (secrets, trimmed and checked against the mode) and currency, with English, Russian and Armenian texts and the
   Mollie origin in `externalOrigins`.
-- A webhook route for the payment notification Mollie posts (only the payment id): the payment is fetched from Mollie to verify it, and the answer is plain text
-  `200`, `400` or `500`.
+- No webhook: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of the status.
+- A status read reports `Paid` only when the answer is the payment that was asked for, in a known currency, with an amount that reads exactly; otherwise it is pending.
+  Amounts are never rounded.
+- A payment unknown under the key of the mode but known under the key of the other mode is raised as a mode mismatch. Refusals other than a missing payment are raised.
+- A retry of a refund fails closed when the refund list has more pages than the first and the host id is not on it.
 - Marketplace listing: a cover and three screenshots in `screenshots/`, with their SVG sources in `design/`, shipped in the package. `PluginListingTests` pins the tags and the images.
 - Unit tests over a fake HTTP handler, a layer architecture test, the house rules in `rules/`, `ci.yml` and a signed `release.yml`.

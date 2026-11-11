@@ -14,9 +14,6 @@ internal sealed class GatewayHarness
     /// <summary>The live API key every harness is configured with; tests assert it never leaks.</summary>
     public const string LiveApiKey = "live_SyntheticKeyValue456";
 
-    /// <summary>The webhook address every harness is configured with.</summary>
-    public const string WebhookUrl = "https://panel.example.test/api/plugins/mollie/callback/webhook";
-
     /// <summary>Initializes the harness.</summary>
     /// <param name="overrides">Settings to replace; a <see langword="null"/> value removes the setting.</param>
     public GatewayHarness(IReadOnlyDictionary<string, string?>? overrides = null)
@@ -27,7 +24,6 @@ internal sealed class GatewayHarness
             [Key(MollieConfigKeys.LiveApiKey)] = LiveApiKey,
             [Key(MollieConfigKeys.Mode)] = "test",
             [Key(MollieConfigKeys.Currency)] = "EUR",
-            [Key(MollieConfigKeys.WebhookUrl)] = WebhookUrl,
         };
         foreach (var (name, value) in overrides ?? new Dictionary<string, string?>())
         {

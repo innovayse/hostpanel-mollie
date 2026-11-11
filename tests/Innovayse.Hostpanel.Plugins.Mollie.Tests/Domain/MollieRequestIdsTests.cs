@@ -9,8 +9,8 @@ public class MollieRequestIdsTests
     [Fact]
     public void ForPayment_IsStableForTheSameRequest()
     {
-        var first = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", null);
-        var second = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", null);
+        var first = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back");
+        var second = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back");
 
         Assert.Equal(first, second);
         Assert.StartsWith("hostpanel-payment-", first, StringComparison.Ordinal);
@@ -22,12 +22,11 @@ public class MollieRequestIdsTests
     {
         var keys = new[]
         {
-            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", null),
-            MollieRequestIds.ForPayment("INV-2", 1050, "EUR", "https://shop.example.test/back", null),
-            MollieRequestIds.ForPayment("INV-1", 1051, "EUR", "https://shop.example.test/back", null),
-            MollieRequestIds.ForPayment("INV-1", 1050, "USD", "https://shop.example.test/back", null),
-            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/other", null),
-            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", "https://panel.example.test/hook"),
+            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back"),
+            MollieRequestIds.ForPayment("INV-2", 1050, "EUR", "https://shop.example.test/back"),
+            MollieRequestIds.ForPayment("INV-1", 1051, "EUR", "https://shop.example.test/back"),
+            MollieRequestIds.ForPayment("INV-1", 1050, "USD", "https://shop.example.test/back"),
+            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/other"),
         };
 
         Assert.Equal(keys.Length, keys.Distinct().Count());

@@ -53,9 +53,9 @@ internal sealed class MollieApiClient : IMollieApi
     /// <inheritdoc/>
     /// <exception cref="MollieApiException">Mollie refused the call or could not be reached.</exception>
     public async Task<MolliePayment> CreatePaymentAsync(
-        PaymentInstruction instruction, MollieCurrency currency, string? webhookUrl, string idempotencyKey, CancellationToken ct)
+        PaymentInstruction instruction, MollieCurrency currency, string idempotencyKey, CancellationToken ct)
     {
-        var body = MollieRequests.CreatePayment(instruction, currency, webhookUrl);
+        var body = MollieRequests.CreatePayment(instruction, currency);
         var text = await SendAsync(HttpMethod.Post, MollieEndpoints.Payments, "create payment", body, idempotencyKey, ct);
         return Read<MolliePaymentWire>(text, "create payment").ToDomain();
     }
@@ -88,7 +88,7 @@ internal sealed class MollieApiClient : IMollieApi
 
     /// <inheritdoc/>
     /// <exception cref="MollieApiException">Mollie refused the call or could not be reached.</exception>
-    public async Task<IReadOnlyList<MollieRefund>> ListRefundsAsync(string paymentId, CancellationToken ct)
+    public async Task<MollieRefundPage> ListRefundsAsync(string paymentId, CancellationToken ct)
     {
         var text = await SendAsync(HttpMethod.Get, MollieEndpoints.RefundList(paymentId), "list refunds", null, null, ct);
         return Read<MollieRefundListWire>(text, "list refunds").ToDomain();

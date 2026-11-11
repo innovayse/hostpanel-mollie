@@ -42,22 +42,19 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The webhook is declared as a callback route with no permission and no streaming, the manifest promises the
-    /// endpoints capability, and the gateway implements the interface that promise means.
+    /// The manifest declares no routes and no capabilities, and the gateway implements no endpoint interface: the SDK gives a
+    /// callback no way to settle a payment, so settlement is the host's polling of the status.
     /// </summary>
     [Fact]
-    public void Manifest_DeclaresTheWebhookAsACallbackRoute()
+    public void Manifest_DeclaresNoRoutesAndNoCapabilities()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
-        var route = Assert.Single(manifest.Api.Callbacks);
-        Assert.Equal(PluginRouteMethod.Post, route.Method);
-        Assert.Equal(MolliePaymentGateway.WebhookRoute, route.Path);
-        Assert.Empty(manifest.Api.CallbackProblems());
+        Assert.Empty(manifest.Capabilities);
+        Assert.Empty(manifest.Api.Callbacks);
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
-        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(MolliePaymentGateway)));
+        Assert.False(typeof(IPluginEndpoints).IsAssignableFrom(typeof(MolliePaymentGateway)));
     }
 
     /// <summary>The gateway claims the cancel capability, since Mollie can cancel a payment that is not settled.</summary>
@@ -97,7 +94,7 @@ public class PluginManifestTests
         Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
     }
 
-    /// <summary>The settings are typed: both keys are secrets, the mode is a select of test and live, and the webhook address is optional text.</summary>
+    /// <summary>The settings are typed: both keys are secrets and the mode is a select of test and live.</summary>
     [Fact]
     public void Manifest_DeclaresTypedSettings()
     {
@@ -115,8 +112,6 @@ public class PluginManifestTests
         Assert.Equal("test", mode.Default);
 
         Assert.Equal(PluginSettingType.Select, settings[MollieConfigKeys.Currency].Type);
-        Assert.Equal(PluginSettingType.Text, settings[MollieConfigKeys.WebhookUrl].Type);
-        Assert.False(settings[MollieConfigKeys.WebhookUrl].Required);
     }
 
     /// <summary>Every setting key the code reads is declared, and nothing is declared that the code ignores.</summary>
@@ -130,20 +125,21 @@ public class PluginManifestTests
             MollieConfigKeys.LiveApiKey,
             MollieConfigKeys.Mode,
             MollieConfigKeys.Currency,
-            MollieConfigKeys.WebhookUrl,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);
     }
 
-    /// <summary>The currency select offers exactly the currencies the code can convert.</summary>
+    /// <summary>Every currency the select offers is one the code can convert, none is offered twice, and the default is one of them.</summary>
     [Fact]
-    public void Manifest_OffersExactlyTheSupportedCurrencies()
+    public void Manifest_OffersOnlyCurrenciesTheCodeCanConvert()
     {
-        var offered = Load().GetSettings().Single(s => s.Key == MollieConfigKeys.Currency).Options.Select(o => o.Value).OrderBy(v => v, StringComparer.Ordinal);
-        var supported = MollieCurrencies.All.Select(c => c.Alpha).OrderBy(v => v, StringComparer.Ordinal);
+        var currency = Load().GetSettings().Single(s => s.Key == MollieConfigKeys.Currency);
+        var offered = currency.Options.Select(o => o.Value).ToList();
 
-        Assert.Equal(supported, offered);
+        Assert.Equal(offered.Count, offered.Distinct().Count());
+        Assert.All(offered, alpha => Assert.NotNull(MollieCurrencies.FromAlpha(alpha)));
+        Assert.Contains(currency.Default, offered);
     }
 
     /// <summary>The select defaults are real options.</summary>

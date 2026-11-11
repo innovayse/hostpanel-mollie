@@ -14,7 +14,4 @@ internal static class MollieConfigKeys
 
     /// <summary>The alphabetic ISO 4217 currency the plugin charges in.</summary>
     public const string Currency = "currency";
-
-    /// <summary>The public https address of the panel's webhook route, which Mollie notifies on each payment.</summary>
-    public const string WebhookUrl = "webhook_url";
 }

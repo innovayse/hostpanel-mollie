@@ -20,9 +20,10 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <param name="path">The absolute path of the route, without the query.</param>
     /// <param name="status">The status to answer.</param>
     /// <param name="body">The JSON body to answer.</param>
-    public void Reply(HttpMethod method, string path, HttpStatusCode status, string body)
+    /// <param name="apiKey">The API key the reply is for; <see langword="null"/> answers a call made with any key.</param>
+    public void Reply(HttpMethod method, string path, HttpStatusCode status, string body, string? apiKey = null)
     {
-        var key = $"{method} {path}";
+        var key = RouteKey(method, path, apiKey is null ? null : "Bearer " + apiKey);
         if (!_routes.TryGetValue(key, out var queue))
         {
             queue = new Queue<FakeReply>();
@@ -41,6 +42,16 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         return Requests.Count(r => r.Method == method && r.Path == path);
     }
 
+    /// <summary>Builds the key a route is stored under.</summary>
+    /// <param name="method">The HTTP method.</param>
+    /// <param name="path">The absolute path.</param>
+    /// <param name="authorization">The <c>Authorization</c> header value the route is specific to, or <see langword="null"/> for any.</param>
+    /// <returns>The key.</returns>
+    private static string RouteKey(HttpMethod method, string path, string? authorization)
+    {
+        return authorization is null ? $"{method} {path}" : $"{method} {path} {authorization}";
+    }
+
     /// <summary>Answers a request from the canned routes and records it.</summary>
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -53,8 +64,9 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Add(new RecordedRequest(request.Method, uri.Host, uri.AbsolutePath, uri.Query, headers, body));
 
-        var key = $"{request.Method} {uri.AbsolutePath}";
-        if (!_routes.TryGetValue(key, out var queue))
+        headers.TryGetValue("Authorization", out var authorization);
+        var key = RouteKey(request.Method, uri.AbsolutePath, authorization);
+        if (!_routes.TryGetValue(key, out var queue) && !_routes.TryGetValue(RouteKey(request.Method, uri.AbsolutePath, null), out queue))
         {
             throw new InvalidOperationException($"The fake Mollie has no reply for {key}.");
         }

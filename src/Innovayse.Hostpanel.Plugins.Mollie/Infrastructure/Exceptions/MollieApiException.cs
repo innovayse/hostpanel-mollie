@@ -18,13 +18,9 @@ public sealed class MollieApiException : Exception
     public MollieApiException(string operation, int httpStatus, string? title, Exception? innerException = null)
         : base(BuildMessage(operation, httpStatus, title), innerException)
     {
-        Operation = operation;
         HttpStatus = httpStatus;
         Title = title;
     }
-
-    /// <summary>Gets what was being done when the call failed.</summary>
-    public string Operation { get; }
 
     /// <summary>Gets the HTTP status, or <see cref="TransportFailure"/> when there was none.</summary>
     public int HttpStatus { get; }
