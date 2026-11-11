@@ -92,6 +92,19 @@ public class MollieCancelPaymentTests
         await Assert.ThrowsAsync<MollieApiException>(() => harness.Gateway.CancelPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
     }
 
+    /// <summary>An answer for another payment than the one asked about is refused, and nothing is deleted.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CancelPaymentAsync_RefusesAnAnswerForAnotherPayment()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("open", cancelable: true, id: "tr_OtherPayment"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Gateway.CancelPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Equal(0, harness.Handler.Count(HttpMethod.Delete, MollieSamples.PaymentPath));
+    }
+
     /// <summary>A blank order id is refused before any call.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

@@ -46,7 +46,7 @@ internal static class MolliePaymentStatusMapper
     {
         var currency = MollieCurrencies.FromAlpha(payment.CurrencyCode);
         var amountMinor = currency is null ? null : MollieCurrencies.ToMinor(payment.Value, currency);
-        if (!string.Equals(payment.Id, requestedId, StringComparison.Ordinal) || currency is null || amountMinor is null)
+        if (!payment.IsFor(requestedId) || currency is null || amountMinor is null)
         {
             logger.LogWarning(
                 "Mollie payment {PaymentId} reads {Status} but its id, currency or amount does not check out, so it is reported as pending",

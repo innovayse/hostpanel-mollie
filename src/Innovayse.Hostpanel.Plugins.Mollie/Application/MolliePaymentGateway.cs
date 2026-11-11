@@ -106,6 +106,7 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
     /// <inheritdoc/>
     /// <exception cref="InvalidOperationException">Mollie does not know the payment under the key of the mode, but does under the other mode's key.</exception>
+    /// <exception cref="MollieApiException">Mollie refused the call, or the look under the other mode's key, for a reason other than a missing payment, or could not be reached.</exception>
     public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
@@ -124,7 +125,8 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     }
 
     /// <inheritdoc/>
-    /// <exception cref="InvalidOperationException">Mollie does not know the payment under the key of the mode, but does under the other mode's key.</exception>
+    /// <exception cref="InvalidOperationException">Mollie does not know the payment under the key of the mode but does under the other mode's key, or the answer is for another payment.</exception>
+    /// <exception cref="MollieApiException">Mollie refused the call, or the look under the other mode's key, for a reason other than a missing payment, or could not be reached.</exception>
     public async Task<PaymentCancelResult> CancelPaymentAsync(string gatewayOrderId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
@@ -141,6 +143,11 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
             // A payment Mollie does not know holds nothing to cancel.
             return new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null);
+        }
+
+        if (!payment.IsFor(gatewayOrderId))
+        {
+            throw new InvalidOperationException("Mollie: the answer is not for the payment that was asked for, so it cannot be cancelled.");
         }
 
         if (MollieWire.Parse(payment.Status, MolliePaymentStatus.Unknown) == MolliePaymentStatus.Canceled)
@@ -219,7 +226,7 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
         var client = CreateClient();
         var payment = await client.GetPaymentAsync(gatewayOrderId, ct);
-        if (!string.Equals(payment.Id, gatewayOrderId, StringComparison.Ordinal))
+        if (!payment.IsFor(gatewayOrderId))
         {
             throw new InvalidOperationException("Mollie: the answer is not for the payment that was asked for, so it cannot be refunded.");
         }

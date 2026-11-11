@@ -13,4 +13,16 @@ internal sealed record MolliePayment(
     string? CheckoutUrl,
     string? CurrencyCode,
     string? Value,
-    bool IsCancelable);
+    bool IsCancelable)
+{
+    /// <summary>
+    /// Tells whether this answer is for the payment that was asked about. Every use of an answer checks it first, so an answer
+    /// for another payment is never paid, cancelled or refunded in the name of the one asked for.
+    /// </summary>
+    /// <param name="requestedId">The payment id the host asked about.</param>
+    /// <returns><see langword="true"/> when the answer carries exactly that id.</returns>
+    public bool IsFor(string requestedId)
+    {
+        return string.Equals(Id, requestedId, StringComparison.Ordinal);
+    }
+}
