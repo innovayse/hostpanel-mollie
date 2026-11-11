@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-12
+
+### Fixed
+
+- A Mollie status word is matched by exact name only: a word with a comma, a digit, a space or any other non-letter now reads as unknown, so a malformed list of statuses can no longer combine into a member that counts as paid.
+
 ## [1.0.0]
 
 The first release; the version in `plugin.json` and the project is 1.0.0, and the release tag is `v1.0.0`.

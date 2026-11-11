@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "mollie",
   "name": "Mollie",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Payments through Mollie's hosted checkout with cards, iDEAL and other local methods, with refunds and cancellation.",
   "type": "Payment",
