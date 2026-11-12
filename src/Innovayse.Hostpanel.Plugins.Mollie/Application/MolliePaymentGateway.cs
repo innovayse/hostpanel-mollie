@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Mollie.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Mollie.Domain;
@@ -44,6 +45,9 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
     /// <summary>HTTP client used for every call to Mollie.</summary>
     private readonly HttpClient _http;
+
+    /// <summary>The SDK helper every call to Mollie is sent and read through, on the system clock.</summary>
+    private readonly PluginHttp _pluginHttp = new(TimeProvider.System);
 
     /// <summary>Initializes the gateway; called by the plugin activator through its public constructor.</summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
@@ -346,7 +350,7 @@ public sealed class MolliePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
             throw new InvalidOperationException($"Mollie: the '{settingKey}' setting must start with '{MollieApiKeys.Prefix(mode)}'.");
         }
 
-        return new MollieApiClient(_http, apiKey, _logger);
+        return new MollieApiClient(_http, _pluginHttp, apiKey, _logger);
     }
 
     /// <summary>Tells whether the key of a mode is saved and has the shape of that mode's key.</summary>

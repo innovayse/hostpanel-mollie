@@ -6,6 +6,17 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-11-12
+
+### Changed
+
+- Calls to Mollie go through the SDK `PluginHttp` helper (`Hostpanel.Sdk` 3.7.0): the deadline, the wrapping of a refused or dropped connection, the check of the final host and a size limit of 1 MiB on the answer body replace the hand-written versions. A transport fault arrives as `PluginHttpException` with `PluginHttpFault.Transport` and is mapped to `MollieApiException` in one place, without the address or the cause.
+- The `Hostpanel.Sdk` pin moves from 3.5.0 to 3.7.0.
+
+### Added
+
+- Tests for a broken connection, an oversized answer and `PluginHttpContract.AssertRedirectIsNotFollowedAsync`.
+
 ## [1.0.1] - 2026-11-12
 
 ### Fixed
