@@ -13,7 +13,7 @@ cancels an unsettled payment and refunds a paid one on request. It is an externa
 `Hostpanel.Sdk` package.
 
 - Plugin id: `mollie`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: Mollie Payments API v2, `https://api.mollie.com`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).

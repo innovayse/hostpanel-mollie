@@ -23,6 +23,25 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <param name="apiKey">The API key the reply is for; <see langword="null"/> answers a call made with any key.</param>
     public void Reply(HttpMethod method, string path, HttpStatusCode status, string body, string? apiKey = null)
     {
+        Enqueue(method, path, new FakeReply(status, body), apiKey);
+    }
+
+    /// <summary>Sets up a route that fails with a connection error instead of answering.</summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route, without the query.</param>
+    /// <param name="fault">The exception the call throws.</param>
+    public void Fail(HttpMethod method, string path, Exception fault)
+    {
+        Enqueue(method, path, new FakeReply(HttpStatusCode.OK, string.Empty, fault), null);
+    }
+
+    /// <summary>Adds a reply to the sequence of a route.</summary>
+    /// <param name="method">The HTTP method of the route.</param>
+    /// <param name="path">The absolute path of the route.</param>
+    /// <param name="reply">The reply to add.</param>
+    /// <param name="apiKey">The API key the reply is for, or <see langword="null"/> for any.</param>
+    private void Enqueue(HttpMethod method, string path, FakeReply reply, string? apiKey)
+    {
         var key = RouteKey(method, path, apiKey is null ? null : "Bearer " + apiKey);
         if (!_routes.TryGetValue(key, out var queue))
         {
@@ -30,7 +49,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
             _routes[key] = queue;
         }
 
-        queue.Enqueue(new FakeReply(status, body));
+        queue.Enqueue(reply);
     }
 
     /// <summary>Counts the requests received on a route.</summary>
@@ -72,9 +91,15 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         }
 
         var reply = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
+        if (reply.Fault is not null)
+        {
+            throw reply.Fault;
+        }
+
         return new HttpResponseMessage(reply.Status)
         {
             Content = new StringContent(reply.Body, Encoding.UTF8, "application/json"),
+            RequestMessage = request,
         };
     }
 }

@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Mollie.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Mollie.Domain;
@@ -22,7 +23,10 @@ internal sealed class MollieApiClient : IMollieApi
     /// <summary>The header that makes a repeated call a no-op at Mollie.</summary>
     private const string IdempotencyHeader = "Idempotency-Key";
 
-    /// <summary>The longest one call to Mollie may take before it counts as a transport failure.</summary>
+    /// <summary>The most bytes of an answer of Mollie that are read; a longer body is a transport failure.</summary>
+    private const int MaxResponseBytes = 1024 * 1024;
+
+    /// <summary>The longest the headers, and then the body, of one call may take before it fails.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>How the JSON answers of Mollie are read: property names are given on the wire records.</summary>
@@ -30,6 +34,9 @@ internal sealed class MollieApiClient : IMollieApi
 
     /// <summary>HTTP client used for every call to Mollie.</summary>
     private readonly HttpClient _http;
+
+    /// <summary>The SDK helper that sends under a deadline, checks the final host and reads a bounded body.</summary>
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>The API key every call is authorised with; never written to a log or an exception message.</summary>
     private readonly string _apiKey;
@@ -39,13 +46,15 @@ internal sealed class MollieApiClient : IMollieApi
 
     /// <summary>Initializes the client.</summary>
     /// <param name="http">HTTP client used for every call.</param>
+    /// <param name="pluginHttp">The SDK helper every call is sent and read through.</param>
     /// <param name="apiKey">The Mollie API key, test or live.</param>
     /// <param name="logger">Structured logger.</param>
-    public MollieApiClient(HttpClient http, string apiKey, ILogger logger)
+    public MollieApiClient(HttpClient http, PluginHttp pluginHttp, string apiKey, ILogger logger)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
 
         _http = http;
+        _pluginHttp = pluginHttp;
         _apiKey = apiKey;
         _logger = logger;
     }
@@ -119,12 +128,12 @@ internal sealed class MollieApiClient : IMollieApi
             request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(RequestTimeout);
         try
         {
-            using var response = await _http.SendAsync(request, timeout.Token);
-            var text = await response.Content.ReadAsStringAsync(timeout.Token);
+            using var response = await _pluginHttp.SendAsync(_http, request, RequestTimeout, ct);
+            PluginHttp.EnsureFinalHost(response, request.RequestUri!);
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
+            var text = Encoding.UTF8.GetString(bytes);
             if (response.IsSuccessStatusCode)
             {
                 return text;
@@ -132,17 +141,20 @@ internal sealed class MollieApiClient : IMollieApi
 
             throw Failure(operation, (int)response.StatusCode, text);
         }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        catch (PluginHttpException ex)
         {
-            // Only the timeout fired: the caller did not cancel.
-            _logger.LogWarning("Mollie {Operation} timed out", operation);
-            throw new MollieApiException(operation, MollieApiException.TransportFailure, null, ex);
+            throw Transport(operation, ex);
         }
-        catch (HttpRequestException ex)
-        {
-            _logger.LogWarning("Mollie {Operation} could not reach Mollie: {Reason}", operation, ex.GetType().Name);
-            throw new MollieApiException(operation, MollieApiException.TransportFailure, null, ex);
-        }
+    }
+
+    /// <summary>Maps a failed transport step (timeout, broken connection, wrong host, big body) to the error.</summary>
+    /// <param name="operation">What was being done.</param>
+    /// <param name="ex">The SDK exception; its fixed message holds no address, so only its fault is logged.</param>
+    /// <returns>The exception to throw.</returns>
+    private MollieApiException Transport(string operation, PluginHttpException ex)
+    {
+        _logger.LogWarning("Mollie {Operation} failed in transport: {Fault}", operation, ex.Fault);
+        return new MollieApiException(operation, MollieApiException.TransportFailure, null);
     }
 
     /// <summary>Builds the exception for a failure answer, taking only the error title from the body.</summary>

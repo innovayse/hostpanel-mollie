@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Mollie.Domain;
 using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure;
@@ -16,7 +17,11 @@ public class MollieApiClientTests
     /// <returns>The client.</returns>
     private static MollieApiClient CreateClient(FakeHttpMessageHandler handler)
     {
-        return new MollieApiClient(new HttpClient(handler), GatewayHarness.TestApiKey, NullLogger.Instance);
+        return new MollieApiClient(
+            new HttpClient(handler),
+            new PluginHttp(TimeProvider.System),
+            GatewayHarness.TestApiKey,
+            NullLogger.Instance);
     }
 
     /// <summary>Every call carries the API key as a bearer token and asks for JSON.</summary>
@@ -231,10 +236,54 @@ public class MollieApiClientTests
         Assert.Equal(MollieApiException.TransportFailure, ex.HttpStatus);
     }
 
+    /// <summary>A dropped connection is a transport failure that keeps neither the address nor the cause.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetPaymentAsync_ReportsABrokenConnectionAsATransportFailure()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Fail(
+            HttpMethod.Get, MollieSamples.PaymentPath, new HttpRequestException("connect to api.mollie.com refused"));
+
+        var ex = await Assert.ThrowsAsync<MollieApiException>(
+            () => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Equal(MollieApiException.TransportFailure, ex.HttpStatus);
+        Assert.Null(ex.InnerException);
+        Assert.DoesNotContain("api.mollie.com", ex.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>An answer larger than the size limit is refused as a transport failure, not read into memory.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetPaymentAsync_RefusesABodyOverTheLimit()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, new string('a', 1024 * 1024 + 1));
+
+        var ex = await Assert.ThrowsAsync<MollieApiException>(
+            () => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+
+        Assert.Equal(MollieApiException.TransportFailure, ex.HttpStatus);
+    }
+
+    /// <summary>The client of the host transport does not follow a redirect.</summary>
+    /// <returns>A task that completes when the check has run.</returns>
+    [Fact]
+    public async Task HttpClient_DoesNotFollowARedirect()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
+    }
+
     /// <summary>A client cannot be built without a key.</summary>
     [Fact]
     public void Constructor_RefusesABlankKey()
     {
-        Assert.Throws<ArgumentException>(() => new MollieApiClient(new HttpClient(new FakeHttpMessageHandler()), " ", NullLogger.Instance));
+        Assert.Throws<ArgumentException>(() => new MollieApiClient(
+            new HttpClient(new FakeHttpMessageHandler()),
+            new PluginHttp(TimeProvider.System),
+            " ",
+            NullLogger.Instance));
     }
 }
