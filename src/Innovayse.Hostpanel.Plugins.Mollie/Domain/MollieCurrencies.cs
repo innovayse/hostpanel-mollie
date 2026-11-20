@@ -2,7 +2,8 @@ using System.Globalization;
 
 namespace Innovayse.Hostpanel.Plugins.Mollie.Domain;
 
-/// <summary>The currencies Mollie settles in and the conversion between the host's minor units and Mollie's decimal text.</summary>
+/// <summary>The currencies Mollie settles in and the conversion between the host's minor units and Mollie's decimal
+/// text.</summary>
 internal static class MollieCurrencies
 {
     /// <summary>Every currency Mollie accepts for payments, from its supported currencies list.</summary>
@@ -50,7 +51,8 @@ internal static class MollieCurrencies
     /// <summary>Writes an amount in minor units as the decimal text Mollie expects.</summary>
     /// <param name="amountMinor">The amount in the host's minor units; positive.</param>
     /// <param name="currency">The currency the amount is in.</param>
-    /// <returns>The value with a dot and exactly the decimals of the currency, for example <c>10.50</c> or <c>1050</c>.</returns>
+    /// <returns>The value with a dot and exactly the decimals of the currency, for example <c>10.50</c> or
+    /// <c>1050</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amountMinor"/> is zero or negative.</exception>
     public static string ToValueText(long amountMinor, MollieCurrency currency)
     {
@@ -61,17 +63,31 @@ internal static class MollieCurrencies
         }
 
         var major = amountMinor / Pow10(currency.MinorExponent);
-        return major.ToString("F" + currency.MinorExponent.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        return major.ToString(
+            "F" + currency.MinorExponent.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Writes the zero amount as the decimal text Mollie expects, for the payment that only stores a payment
+    /// method.</summary>
+    /// <param name="currency">The currency the amount is in.</param>
+    /// <returns>Zero with a dot and exactly the decimals of the currency, for example <c>0.00</c> or
+    /// <c>0</c>.</returns>
+    public static string ToZeroValueText(MollieCurrency currency)
+    {
+        ArgumentNullException.ThrowIfNull(currency);
+        return 0m.ToString(
+            "F" + currency.MinorExponent.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
     }
 
     /// <summary>Reads Mollie's decimal text back into minor units, exactly.</summary>
     /// <param name="value">The value as Mollie wrote it; may be <see langword="null"/>.</param>
     /// <param name="currency">The currency the value is in.</param>
     /// <returns>
-    /// The amount in minor units, or <see langword="null"/> when the text is missing, is anything but digits with an optional
-    /// decimal point (no sign, no spaces, no thousands separators, no exponent), is zero, does not fit a <see langword="long"/>
-    /// in minor units, or has more decimals than the currency has. It is never rounded: a rounded amount could make a payment
-    /// look like the invoice amount.
+    /// The amount in minor units, or <see langword="null"/> when the text is missing, is anything but digits with an
+    /// optional decimal point (no sign, no spaces, no thousands separators, no exponent), is zero, does not fit a
+    /// <see langword="long"/>
+    /// in minor units, or has more decimals than the currency has. It is never rounded: a rounded amount could make a
+    /// payment look like the invoice amount.
     /// </returns>
     public static long? ToMinor(string? value, MollieCurrency currency)
     {

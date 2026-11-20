@@ -24,7 +24,8 @@ internal sealed record MollieRefundWire(
     }
 
     /// <summary>Reads the host's refund id from the metadata.</summary>
-    /// <returns>The id, or <see langword="null"/> when the metadata is absent, not an object, or holds no text under the member.</returns>
+    /// <returns>The id, or <see langword="null"/> when the metadata is absent, not an object, or holds no text under
+    /// the member.</returns>
     private string? ReadHostRefundId()
     {
         if (Metadata is { ValueKind: JsonValueKind.Object } metadata

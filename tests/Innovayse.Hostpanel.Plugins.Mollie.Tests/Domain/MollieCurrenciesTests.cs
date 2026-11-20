@@ -22,6 +22,20 @@ public class MollieCurrenciesTests
         Assert.Equal(expected, MollieCurrencies.ToValueText(minor, currency));
     }
 
+    /// <summary>The zero amount is written with exactly the decimals of the currency.</summary>
+    /// <param name="alpha">The currency.</param>
+    /// <param name="expected">The expected text.</param>
+    [Theory]
+    [InlineData("EUR", "0.00")]
+    [InlineData("JPY", "0")]
+    [InlineData("ISK", "0")]
+    public void ToZeroValueText_WritesZeroWithTheDecimalsOfTheCurrency(string alpha, string expected)
+    {
+        var currency = MollieCurrencies.FromAlpha(alpha)!;
+
+        Assert.Equal(expected, MollieCurrencies.ToZeroValueText(currency));
+    }
+
     /// <summary>An amount that is zero or negative is refused.</summary>
     /// <param name="minor">The amount.</param>
     [Theory]
@@ -34,7 +48,8 @@ public class MollieCurrenciesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => MollieCurrencies.ToValueText(minor, currency));
     }
 
-    /// <summary>Decimal text is read back to the same minor units, and a missing or broken text, or one with more decimals than the currency has, is no amount (never rounded).</summary>
+    /// <summary>Decimal text is read back to the same minor units, and a missing or broken text, or one with more
+    /// decimals than the currency has, is no amount (never rounded).</summary>
     /// <param name="alpha">The currency.</param>
     /// <param name="text">The text Mollie wrote.</param>
     /// <param name="expected">The minor units, or <see langword="null"/>.</param>

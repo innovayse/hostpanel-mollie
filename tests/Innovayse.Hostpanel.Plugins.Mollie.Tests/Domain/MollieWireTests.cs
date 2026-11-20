@@ -8,7 +8,8 @@ public class MollieWireTests
 {
     /// <summary>Lower-case words map to the PascalCase members.</summary>
     /// <param name="raw">The word Mollie sent.</param>
-    /// <param name="expectedName">The name of the member it names; a name, because the enum is internal and a public test cannot take it as a parameter.</param>
+    /// <param name="expectedName">The name of the member it names; a name, because the enum is internal and a public
+    /// test cannot take it as a parameter.</param>
     [Theory]
     [InlineData("open", nameof(MolliePaymentStatus.Open))]
     [InlineData("paid", nameof(MolliePaymentStatus.Paid))]

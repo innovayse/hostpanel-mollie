@@ -9,8 +9,14 @@ internal static class MollieEndpoints
     /// <summary>The payments collection: create a payment.</summary>
     public const string Payments = "/v2/payments";
 
-    /// <summary>The most refunds one list call asks for, which is the most Mollie returns.</summary>
-    private const int RefundListLimit = 250;
+    /// <summary>The customers collection: create a customer.</summary>
+    public const string Customers = "/v2/customers";
+
+    /// <summary>The methods enabled for the profile of the API key; the cheapest authenticated read.</summary>
+    public const string Methods = "/v2/methods";
+
+    /// <summary>The most items one list call asks for, which is the most Mollie returns.</summary>
+    private const int ListLimit = 250;
 
     /// <summary>Gets the path of one payment.</summary>
     /// <param name="paymentId">The Mollie payment id; escaped so it can never change the path.</param>
@@ -33,6 +39,34 @@ internal static class MollieEndpoints
     /// <returns>The path with the page size.</returns>
     public static string RefundList(string paymentId)
     {
-        return $"{Refunds(paymentId)}?limit={RefundListLimit}";
+        return $"{Refunds(paymentId)}?limit={ListLimit}";
+    }
+
+    /// <summary>Gets the path and query that list the mandates of one customer.</summary>
+    /// <param name="customerId">The Mollie customer id; escaped so it can never change the path.</param>
+    /// <returns>The path with the page size.</returns>
+    public static string MandateList(string customerId)
+    {
+        return $"{Customers}/{Uri.EscapeDataString(customerId)}/mandates?limit={ListLimit}";
+    }
+
+    /// <summary>Gets the path of one mandate of a customer.</summary>
+    /// <param name="customerId">The Mollie customer id; escaped so it can never change the path.</param>
+    /// <param name="mandateId">The Mollie mandate id; escaped so it can never change the path.</param>
+    /// <returns>The path.</returns>
+    public static string Mandate(string customerId, string mandateId)
+    {
+        return $"{Customers}/{Uri.EscapeDataString(customerId)}/mandates/{Uri.EscapeDataString(mandateId)}";
+    }
+
+    /// <summary>Gets the path and query that list the payments of one customer, newest first.</summary>
+    /// <param name="customerId">The Mollie customer id; escaped so it can never change the path.</param>
+    /// <param name="from">The id of the payment the page starts from, or <see langword="null"/> for the first
+    /// page.</param>
+    /// <returns>The path with the page size and the cursor.</returns>
+    public static string CustomerPayments(string customerId, string? from)
+    {
+        var path = $"{Customers}/{Uri.EscapeDataString(customerId)}/payments?limit={ListLimit}";
+        return from is null ? path : $"{path}&from={Uri.EscapeDataString(from)}";
     }
 }

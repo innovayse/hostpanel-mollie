@@ -3,13 +3,14 @@ using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Mollie.Domain;
 using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure;
-using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Mollie.Application.Exceptions;
 using Innovayse.Hostpanel.Plugins.Mollie.Tests.Support;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Innovayse.Hostpanel.Plugins.Mollie.Tests.Infrastructure;
 
-/// <summary>The low-level client: authentication, the bodies it sends, parsing of answers and what failures reveal.</summary>
+/// <summary>The low-level client: authentication, the bodies it sends, parsing of answers and what failures
+/// reveal.</summary>
 public class MollieApiClientTests
 {
     /// <summary>Builds a client against a fake Mollie.</summary>
@@ -40,13 +41,16 @@ public class MollieApiClientTests
         Assert.Contains("application/json", request.Headers["Accept"], StringComparison.Ordinal);
     }
 
-    /// <summary>A payment answer is read into the plugin's own payment, with the checkout link and the amount.</summary>
+    /// <summary>A payment answer is read into the plugin's own payment, with the checkout link and the
+    /// amount.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task GetPaymentAsync_ReadsThePayment()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("open", cancelable: true));
+        handler.Reply(
+            HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK,
+            MollieSamples.Payment("open", cancelable: true));
 
         var payment = await CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None);
 
@@ -71,17 +75,19 @@ public class MollieApiClientTests
         Assert.Equal("/v2/payments/tr_a%2Fb", Assert.Single(handler.Requests).Path);
     }
 
-    /// <summary>The create call sends the amount as decimal text, the redirect, the locale and the idempotency key.</summary>
+    /// <summary>The create call sends the amount as decimal text, the redirect, the locale and the idempotency
+    /// key.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task CreatePaymentAsync_SendsThePaymentAndTheIdempotencyKey()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
+        handler.Reply(
+            HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
         var instruction = new PaymentInstruction("INV-1", 1050, "https://shop.example.test/back", "Invoice 1", "nl");
 
         var payment = await CreateClient(handler).CreatePaymentAsync(
-            instruction, MollieCurrencies.FromAlpha("EUR")!, "key-1", CancellationToken.None);
+            instruction, MollieCurrencies.FromAlpha("EUR")!, null, "key-1", CancellationToken.None);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal("key-1", request.Headers["Idempotency-Key"]);
@@ -95,16 +101,19 @@ public class MollieApiClientTests
         Assert.Equal(MollieSamples.PaymentId, payment.Id);
     }
 
-    /// <summary>Without a description the order number stands in, since Mollie requires one; without a known language no locale is sent.</summary>
+    /// <summary>Without a description the order number stands in, since Mollie requires one; without a known language
+    /// no locale is sent.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task CreatePaymentAsync_LeavesOutWhatIsNotSet()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
+        handler.Reply(
+            HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
         var instruction = new PaymentInstruction("INV-1", 1050, "https://shop.example.test/back", null, "hy");
 
-        await CreateClient(handler).CreatePaymentAsync(instruction, MollieCurrencies.FromAlpha("EUR")!, "key-1", CancellationToken.None);
+        await CreateClient(handler).CreatePaymentAsync(
+            instruction, MollieCurrencies.FromAlpha("EUR")!, null, "key-1", CancellationToken.None);
 
         var body = Assert.Single(handler.Requests).Body;
         Assert.Contains("\"description\":\"INV-1\"", body, StringComparison.Ordinal);
@@ -117,7 +126,8 @@ public class MollieApiClientTests
     public async Task CancelPaymentAsync_DeletesThePayment()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Delete, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("canceled"));
+        handler.Reply(
+            HttpMethod.Delete, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("canceled"));
 
         var payment = await CreateClient(handler).CancelPaymentAsync(MollieSamples.PaymentId, CancellationToken.None);
 
@@ -131,10 +141,13 @@ public class MollieApiClientTests
     public async Task CreateRefundAsync_SendsTheAmountTheMetadataAndTheKey()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Post, MollieSamples.RefundsPath, HttpStatusCode.Created, MollieSamples.Refund("queued", "host-1"));
+        handler.Reply(
+            HttpMethod.Post, MollieSamples.RefundsPath, HttpStatusCode.Created,
+            MollieSamples.Refund("queued", "host-1"));
 
         var refund = await CreateClient(handler).CreateRefundAsync(
-            MollieSamples.PaymentId, MollieCurrencies.FromAlpha("EUR")!, 400, "host-1", "key-r", CancellationToken.None);
+            MollieSamples.PaymentId, MollieCurrencies.FromAlpha(
+                "EUR")!, 400, "host-1", "key-r", CancellationToken.None);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal("key-r", request.Headers["Idempotency-Key"]);
@@ -144,7 +157,8 @@ public class MollieApiClientTests
         Assert.Equal("host-1", refund.HostRefundId);
     }
 
-    /// <summary>The refund list is read with its metadata; a refund whose metadata is not an object has no host refund id.</summary>
+    /// <summary>The refund list is read with its metadata; a refund whose metadata is not an object has no host refund
+    /// id.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task ListRefundsAsync_ReadsTheRefundsAndTheirHostIds()
@@ -172,7 +186,9 @@ public class MollieApiClientTests
     public async Task ListRefundsAsync_ReturnsEmptyWhenThereAreNone()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, MollieSamples.RefundsPath, HttpStatusCode.OK, "{\"count\":0,\"_embedded\":{\"refunds\":[]}}");
+        handler.Reply(
+            HttpMethod.Get, MollieSamples.RefundsPath, HttpStatusCode.OK,
+            "{\"count\":0,\"_embedded\":{\"refunds\":[]}}");
 
         var page = await CreateClient(handler).ListRefundsAsync(MollieSamples.PaymentId, CancellationToken.None);
 
@@ -186,22 +202,28 @@ public class MollieApiClientTests
     public async Task ListRefundsAsync_ReportsThatMoreRefundsExist()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, MollieSamples.RefundsPath, HttpStatusCode.OK, MollieSamples.RefundListWithNextPage(MollieSamples.Refund("refunded")));
+        handler.Reply(
+            HttpMethod.Get, MollieSamples.RefundsPath, HttpStatusCode.OK,
+            MollieSamples.RefundListWithNextPage(MollieSamples.Refund("refunded")));
 
         var page = await CreateClient(handler).ListRefundsAsync(MollieSamples.PaymentId, CancellationToken.None);
 
         Assert.True(page.HasMore);
     }
 
-    /// <summary>A refusal is raised with the status and the title, and neither the key nor the free-text detail appears in it.</summary>
+    /// <summary>A refusal is raised with the status and the title, and neither the key nor the free-text detail appears
+    /// in it.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task GetPaymentAsync_ReportsARefusalWithoutTheKeyOrTheDetail()
     {
         var handler = new FakeHttpMessageHandler();
-        handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.Unauthorized, MollieSamples.Error(401, "Unauthorized Request"));
+        handler.Reply(
+            HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.Unauthorized,
+            MollieSamples.Error(401, "Unauthorized Request"));
 
-        var ex = await Assert.ThrowsAsync<MollieApiException>(() => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<MollieApiException>(
+            () => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
 
         Assert.Equal(401, ex.HttpStatus);
         Assert.Equal("Unauthorized Request", ex.Title);
@@ -217,7 +239,8 @@ public class MollieApiClientTests
         var handler = new FakeHttpMessageHandler();
         handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.BadGateway, "<html>bad gateway</html>");
 
-        var ex = await Assert.ThrowsAsync<MollieApiException>(() => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<MollieApiException>(
+            () => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
 
         Assert.Equal(502, ex.HttpStatus);
         Assert.Null(ex.Title);
@@ -231,7 +254,8 @@ public class MollieApiClientTests
         var handler = new FakeHttpMessageHandler();
         handler.Reply(HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, "not json");
 
-        var ex = await Assert.ThrowsAsync<MollieApiException>(() => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<MollieApiException>(
+            () => CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None));
 
         Assert.Equal(MollieApiException.TransportFailure, ex.HttpStatus);
     }

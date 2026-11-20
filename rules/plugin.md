@@ -15,23 +15,29 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
   Domain/                      pure rules and value types: amounts, currencies, identifiers, statuses
     Enums/                     the enums, with explicit values where they are stored or sent
   Application/                 the entry point (<Name>PaymentGateway) and the behaviour it orchestrates
+    Exceptions/                typed vendor failures, which the ports throw and the Application services handle
     Interfaces/                ports: the calls the plugin makes to the vendor, as I<Name>Api
   Infrastructure/              everything that touches the outside world
     Configuration/             setting keys and client options
     Dtos/                      the vendor's JSON shapes, mapped to Domain types before they leave
-    Exceptions/                typed vendor failures
 tests/Innovayse.Hostpanel.Plugins.<Name>.Tests/   mirrors src/, plus Architecture/ and Support/
 ```
 
 Dependencies point inward only: Infrastructure may use Application and Domain, Application may
 use Domain, Domain uses nothing of ours. The entry point is the one Application class allowed
 to build the Infrastructure client, because the host creates the plugin and the plugin has to
-compose itself. `Architecture/LayerDependencyTests` enforces this.
+compose itself. The vendor failure type lives in Application, unlike the sibling gateway plugins that keep it in
+Infrastructure, on purpose: the services of the entry point (the stored methods and the stored charges) handle a refusal
+of the vendor (a record that is not there, a payment it will not create), and only the entry point may name
+Infrastructure, so a service in Application cannot take the type from there.
+`Architecture/LayerDependencyTests` enforces this.
 
 ## The manifest (`plugin.json`)
 
 - `id` is the plugin id: lower case, digits and single hyphens, never changed after release.
-- `author` is `Innovayse`. `type` is `Payment`. `sdkVersion` matches the SDK the plugin builds against.
+- `author` is `Innovayse`. `type` is `Payment`. `sdkVersion` is the plugin contract level the host checks, `"1.0"`;
+  it is not the version of the `Hostpanel.Sdk` package the plugin builds against, which is pinned in
+  `Directory.Packages.props`.
 - `entryPoint` is the full name of the gateway class,
   `Innovayse.Hostpanel.Plugins.<Name>.Application.<Name>PaymentGateway`, and must be updated if the class moves.
 - A webhook is a route under `api.callbacks` with the `endpoints` capability, received through `IPluginEndpoints` and answered with `PluginReply.Raw` as plain text. It has no permission and is not streaming; `PluginManifestTests` checks both.

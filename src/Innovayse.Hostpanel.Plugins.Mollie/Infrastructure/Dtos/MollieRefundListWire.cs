@@ -8,7 +8,7 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Dtos;
 /// <param name="Links">The links of the page; <c>next</c> is there when more refunds exist.</param>
 internal sealed record MollieRefundListWire(
     [property: JsonPropertyName("_embedded")] MollieRefundEmbeddedWire? Embedded,
-    [property: JsonPropertyName("_links")] MollieRefundListLinksWire? Links = null)
+    [property: JsonPropertyName("_links")] MollieListLinksWire? Links = null)
 {
     /// <summary>Converts the wire list into the plugin's own page.</summary>
     /// <returns>The page; its refunds are empty when the answer holds none.</returns>

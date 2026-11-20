@@ -9,30 +9,35 @@ public class MollieRequestIdsTests
     [Fact]
     public void ForPayment_IsStableForTheSameRequest()
     {
-        var first = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back");
-        var second = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back");
+        var first = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", null);
+        var second = MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", null);
 
         Assert.Equal(first, second);
         Assert.StartsWith("hostpanel-payment-", first, StringComparison.Ordinal);
     }
 
-    /// <summary>A change to any field of the payment gives another key, so an earlier payment is never returned for it.</summary>
+    /// <summary>
+    /// A change to any field of the payment, the customer included, gives another key, so an earlier payment is never
+    /// returned for it.
+    /// </summary>
     [Fact]
     public void ForPayment_ChangesWithEveryField()
     {
         var keys = new[]
         {
-            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back"),
-            MollieRequestIds.ForPayment("INV-2", 1050, "EUR", "https://shop.example.test/back"),
-            MollieRequestIds.ForPayment("INV-1", 1051, "EUR", "https://shop.example.test/back"),
-            MollieRequestIds.ForPayment("INV-1", 1050, "USD", "https://shop.example.test/back"),
-            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/other"),
+            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", null),
+            MollieRequestIds.ForPayment("INV-2", 1050, "EUR", "https://shop.example.test/back", null),
+            MollieRequestIds.ForPayment("INV-1", 1051, "EUR", "https://shop.example.test/back", null),
+            MollieRequestIds.ForPayment("INV-1", 1050, "USD", "https://shop.example.test/back", null),
+            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/other", null),
+            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", "cst_8wmqcHMN4U"),
         };
 
         Assert.Equal(keys.Length, keys.Distinct().Count());
     }
 
-    /// <summary>The key of a refund follows the host's refund id, and two ids that share a beginning stay apart.</summary>
+    /// <summary>The key of a refund follows the host's refund id, and two ids that share a beginning stay
+    /// apart.</summary>
     [Fact]
     public void ForRefund_FollowsTheHostRefundId()
     {
@@ -56,5 +61,42 @@ public class MollieRequestIdsTests
     public void ForRefund_RefusesABlankId(string refundId)
     {
         Assert.Throws<ArgumentException>(() => MollieRequestIds.ForRefund(refundId));
+    }
+
+    /// <summary>The key of a customer follows the client reference, and two references stay apart.</summary>
+    [Fact]
+    public void ForCustomer_FollowsTheClientReference()
+    {
+        Assert.Equal(MollieRequestIds.ForCustomer("client-1"), MollieRequestIds.ForCustomer("client-1"));
+        Assert.NotEqual(MollieRequestIds.ForCustomer("client-1"), MollieRequestIds.ForCustomer("client-2"));
+        Assert.StartsWith("hostpanel-customer-", MollieRequestIds.ForCustomer("client-1"), StringComparison.Ordinal);
+    }
+
+    /// <summary>The key of a stored charge follows the host's idempotency key, and two keys stay apart.</summary>
+    [Fact]
+    public void ForCharge_FollowsTheIdempotencyKey()
+    {
+        Assert.Equal(MollieRequestIds.ForCharge("attempt-1"), MollieRequestIds.ForCharge("attempt-1"));
+        Assert.NotEqual(MollieRequestIds.ForCharge("attempt-1"), MollieRequestIds.ForCharge("attempt-2"));
+        Assert.StartsWith("hostpanel-charge-", MollieRequestIds.ForCharge("attempt-1"), StringComparison.Ordinal);
+    }
+
+    /// <summary>A blank client reference or idempotency key has no key.</summary>
+    /// <param name="blank">The blank text.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ForCustomerAndForCharge_RefuseABlankText(string blank)
+    {
+        Assert.Throws<ArgumentException>(() => MollieRequestIds.ForCustomer(blank));
+        Assert.Throws<ArgumentException>(() => MollieRequestIds.ForCharge(blank));
+    }
+
+    /// <summary>Every session that stores a method gets a new key.</summary>
+    [Fact]
+    public void ForSaveMethod_IsNewOnEveryCall()
+    {
+        Assert.NotEqual(MollieRequestIds.ForSaveMethod(), MollieRequestIds.ForSaveMethod());
+        Assert.StartsWith("hostpanel-savemethod-", MollieRequestIds.ForSaveMethod(), StringComparison.Ordinal);
     }
 }
