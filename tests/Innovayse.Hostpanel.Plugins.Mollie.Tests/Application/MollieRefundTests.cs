@@ -204,7 +204,7 @@ public class MollieRefundTests
                 CancellationToken.None));
     }
 
-    /// <summary>A refund Mollie refuses (for instance beyond the paid amount) is raised and reveals neither the key nor
+    /// <summary>A refund Mollie refuses is raised and reveals neither the key nor
     /// the free text.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -218,7 +218,7 @@ public class MollieRefundTests
 
         var ex = await Assert.ThrowsAsync<MollieApiException>(
             () => harness.Gateway.RefundAsync(
-                new RefundInstruction(MollieSamples.PaymentId, 99999, HostRefundId, AlreadyRefundedMinor: 0),
+                new RefundInstruction(MollieSamples.PaymentId, 100, HostRefundId, AlreadyRefundedMinor: 0),
                 CancellationToken.None));
 
         Assert.Equal(422, ex.HttpStatus);
