@@ -1,5 +1,4 @@
-            .Where(IsPlainMethodId)
-            .ToList() ?? [];using System.Text.Json.Serialization;
+using System.Text.Json.Serialization;
 
 namespace Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Dtos;
 

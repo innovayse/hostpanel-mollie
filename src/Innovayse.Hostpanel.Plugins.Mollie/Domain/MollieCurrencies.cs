@@ -70,7 +70,8 @@ internal static class MollieCurrencies
     /// <summary>Writes the zero amount as the decimal text Mollie expects, for the payment that only stores a payment
     /// method.</summary>
     /// <param name="currency">The currency the amount is in.</param>
-    /// <returns>Zero with a dot and exactly the decimals of the currency, for example <c>0.00</c> or <c>0</c>.</returns>
+    /// <returns>Zero with a dot and exactly the decimals of the currency, for example <c>0.00</c> or
+    /// <c>0</c>.</returns>
     public static string ToZeroValueText(MollieCurrency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
