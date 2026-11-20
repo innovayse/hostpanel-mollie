@@ -20,7 +20,8 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <param name="path">The absolute path of the route, without the query.</param>
     /// <param name="status">The status to answer.</param>
     /// <param name="body">The JSON body to answer.</param>
-    /// <param name="apiKey">The API key the reply is for; <see langword="null"/> answers a call made with any key.</param>
+    /// <param name="apiKey">The API key the reply is for; <see langword="null"/> answers a call made with any
+    /// key.</param>
     public void Reply(HttpMethod method, string path, HttpStatusCode status, string body, string? apiKey = null)
     {
         Enqueue(method, path, new FakeReply(status, body), apiKey);
@@ -64,7 +65,8 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <summary>Builds the key a route is stored under.</summary>
     /// <param name="method">The HTTP method.</param>
     /// <param name="path">The absolute path.</param>
-    /// <param name="authorization">The <c>Authorization</c> header value the route is specific to, or <see langword="null"/> for any.</param>
+    /// <param name="authorization">The <c>Authorization</c> header value the route is specific to, or
+    /// <see langword="null"/> for any.</param>
     /// <returns>The key.</returns>
     private static string RouteKey(HttpMethod method, string path, string? authorization)
     {
@@ -75,17 +77,20 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The canned response.</returns>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var uri = request.RequestUri!;
-        var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
+        var headers = request.Headers.Concat(
+            request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
             .ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Add(new RecordedRequest(request.Method, uri.Host, uri.AbsolutePath, uri.Query, headers, body));
 
         headers.TryGetValue("Authorization", out var authorization);
         var key = RouteKey(request.Method, uri.AbsolutePath, authorization);
-        if (!_routes.TryGetValue(key, out var queue) && !_routes.TryGetValue(RouteKey(request.Method, uri.AbsolutePath, null), out queue))
+        if (!_routes.TryGetValue(key, out var queue)
+            && !_routes.TryGetValue(RouteKey(request.Method, uri.AbsolutePath, null), out queue))
         {
             throw new InvalidOperationException($"The fake Mollie has no reply for {key}.");
         }

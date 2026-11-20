@@ -2,7 +2,8 @@ using Innovayse.Hostpanel.Plugins.Mollie.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Mollie.Domain;
 
-/// <summary>The shape of Mollie API keys: a test key starts with <c>test_</c> and a live key with <c>live_</c>.</summary>
+/// <summary>The shape of Mollie API keys: a test key starts with <c>test_</c> and a live key with
+/// <c>live_</c>.</summary>
 internal static class MollieApiKeys
 {
     /// <summary>The prefix of a test API key.</summary>
@@ -26,12 +27,13 @@ internal static class MollieApiKeys
     }
 
     /// <summary>
-    /// Tells whether a key belongs to a mode. A live key in test mode, or the other way round, is a mistake that would send
-    /// real money through a payment meant as a test, so it is refused before any call.
+    /// Tells whether a key belongs to a mode. A live key in test mode, or the other way round, is a mistake that would
+    /// send real money through a payment meant as a test, so it is refused before any call.
     /// </summary>
     /// <param name="mode">The mode.</param>
     /// <param name="key">The API key; never written to a log or a message.</param>
-    /// <returns><see langword="true"/> when the key starts with the prefix of the mode and has something after it.</returns>
+    /// <returns><see langword="true"/> when the key starts with the prefix of the mode and has something after
+    /// it.</returns>
     public static bool Matches(MollieMode mode, string key)
     {
         var prefix = Prefix(mode);

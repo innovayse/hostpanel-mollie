@@ -6,6 +6,37 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Added
+
+- Saved methods through `IStoredCredentialPlugin` (the `storedCredentials` capability), on Mollie's own recurring model:
+  a Mollie customer per client, kept in the plugin store, and a mandate per method. A session that only stores a method is
+  a first payment with no amount; a payment the host asks to save the method of is the first payment of the customer and
+  reports the stored method in `GatewayPaymentStatus.SavedMethod`. The methods are listed live from the mandates (card,
+  SEPA and PayPal), the default is kept in the plugin store, a method is removed by revoking its mandate, and a charge is
+  a recurring payment against the mandate that is found again by the host's idempotency key.
+- Test Connection through `IPluginStatus`: the plugin reads the methods enabled for the profile of the key and reports
+  healthy, degraded (no method enabled) or unavailable (key refused, a setting missing or wrong, Mollie not reachable).
+- The payer's e-mail address is sent as `billingAddress.email`, which bank transfer payments need.
+- Unit tests for the request bodies, the status mapper, the endpoints and the API exception, which were only covered
+  indirectly, and a source rules test that keeps every line of the source and the tests within 120 columns.
+
+### Changed
+
+- A payment Mollie does not know is raised by the status read instead of being reported as declined, because a key of
+  another profile or organisation reads the same way. A decline is only a state Mollie reports itself.
+- An empty `currency` setting and an empty `mode` setting are refused like a wrong value. The silent fallbacks to euros and
+  to test mode are removed.
+- A refund is compared with the `amountRemaining` of the payment before it is sent, and a payment that does not say how much
+  can still be refunded fails closed. A retry that finds its earlier refund is answered before the check.
+- The source and the tests are rewrapped to 120 columns.
+- `MollieApiException` moved to `Application/Exceptions` so the Application services can handle it without naming
+  Infrastructure; `rules/plugin.md` says so. It also says that `sdkVersion` is the plugin contract level (`1.0`), not the
+  version of the SDK package.
+- The README records what is not built and why: webhooks, chargebacks, more than one currency, the expiry from the invoice,
+  payment links, Mollie subscriptions and the Orders API.
+
 ## [1.0.2] - 2026-11-12
 
 ### Changed

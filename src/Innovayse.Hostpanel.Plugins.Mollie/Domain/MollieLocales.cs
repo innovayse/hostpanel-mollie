@@ -27,8 +27,10 @@ internal static class MollieLocales
     };
 
     /// <summary>Resolves a language to a Mollie locale.</summary>
-    /// <param name="language">The two-letter language of the payment instruction; may be <see langword="null"/>.</param>
-    /// <returns>The locale, or <see langword="null"/> when Mollie has none for the language (Mollie then picks one itself).</returns>
+    /// <param name="language">The two-letter language of the payment instruction; may be
+    /// <see langword="null"/>.</param>
+    /// <returns>The locale, or <see langword="null"/> when Mollie has none for the language (Mollie then picks one
+    /// itself).</returns>
     public static string? Resolve(string? language)
     {
         return language is not null && ByLanguage.TryGetValue(language, out var locale) ? locale : null;

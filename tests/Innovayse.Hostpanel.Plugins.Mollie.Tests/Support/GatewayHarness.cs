@@ -31,11 +31,15 @@ internal sealed class GatewayHarness
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        Gateway = new MolliePaymentGateway(configuration, NullLogger<MolliePaymentGateway>.Instance, new HttpClient(Handler));
+        Gateway = new MolliePaymentGateway(
+            configuration, NullLogger<MolliePaymentGateway>.Instance, new HttpClient(Handler), Store);
     }
 
     /// <summary>Gets the fake Mollie the gateway talks to.</summary>
     public FakeHttpMessageHandler Handler { get; } = new();
+
+    /// <summary>Gets the plugin store the gateway keeps its customers and default methods in.</summary>
+    public FakePluginStore Store { get; } = new();
 
     /// <summary>Gets the gateway under test.</summary>
     public MolliePaymentGateway Gateway { get; }

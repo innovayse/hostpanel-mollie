@@ -1,4 +1,4 @@
-namespace Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Exceptions;
+namespace Innovayse.Hostpanel.Plugins.Mollie.Application.Exceptions;
 
 /// <summary>
 /// A call to Mollie failed: Mollie refused it, answered with something unreadable, or did not answer. The message names
@@ -7,13 +7,15 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Exceptions;
 /// </summary>
 public sealed class MollieApiException : Exception
 {
-    /// <summary>The <see cref="HttpStatus"/> of a failure that produced no HTTP status (a timeout or a broken connection).</summary>
+    /// <summary>The <see cref="HttpStatus"/> of a failure that produced no HTTP status (a timeout or a broken
+    /// connection).</summary>
     public const int TransportFailure = 0;
 
     /// <summary>Initializes the exception.</summary>
     /// <param name="operation">What was being done, for example <c>create payment</c>.</param>
     /// <param name="httpStatus">The HTTP status, or <see cref="TransportFailure"/>.</param>
-    /// <param name="title">Mollie's error title, for example <c>Unprocessable Entity</c>, or <see langword="null"/> when it gave none.</param>
+    /// <param name="title">Mollie's error title, for example <c>Unprocessable Entity</c>, or <see langword="null"/>
+    /// when it gave none.</param>
     /// <param name="innerException">The exception that caused the failure, if any.</param>
     public MollieApiException(string operation, int httpStatus, string? title, Exception? innerException = null)
         : base(BuildMessage(operation, httpStatus, title), innerException)
