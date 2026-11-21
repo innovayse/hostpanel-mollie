@@ -46,22 +46,26 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest declares the stored credentials capability and no routes, and the gateway implements no endpoint
-    /// interface: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of the
-    /// status.
+    /// The manifest declares the stored credentials and endpoints capabilities and the one callback route, the payment
+    /// webhook, and the gateway implements the contracts behind them. The route has no permission and does not stream.
     /// </summary>
     [Fact]
-    public void Manifest_DeclaresStoredCredentialsAndNoRoutes()
+    public void Manifest_DeclaresStoredCredentialsAndTheWebhookRoute()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.StoredCredentials }, manifest.Capabilities.ToArray());
+        Assert.Equal(
+            new[] { PluginCapabilities.StoredCredentials, PluginCapabilities.Endpoints },
+            manifest.Capabilities.ToArray());
         Assert.True(typeof(IStoredCredentialPlugin).IsAssignableFrom(typeof(MolliePaymentGateway)));
         Assert.True(typeof(IPluginStatus).IsAssignableFrom(typeof(MolliePaymentGateway)));
-        Assert.Empty(manifest.Api.Callbacks);
+        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(MolliePaymentGateway)));
+        var route = Assert.Single(manifest.Api.Callbacks);
+        Assert.Equal(PluginRouteMethod.Post, route.Method);
+        Assert.Equal(MollieWebhook.Route, route.Path);
+        Assert.Empty(manifest.Api.CallbackProblems());
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
-        Assert.False(typeof(IPluginEndpoints).IsAssignableFrom(typeof(MolliePaymentGateway)));
     }
 
     /// <summary>The gateway claims the cancel capability, since Mollie can cancel a payment that is not

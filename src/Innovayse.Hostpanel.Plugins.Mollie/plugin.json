@@ -2,11 +2,16 @@
   "manifestVersion": 2,
   "id": "mollie",
   "name": "Mollie",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Innovayse",
   "description": "Payments through Mollie's hosted checkout with cards, iDEAL and other local methods, with refunds, cancellation and saved payment methods.",
   "type": "Payment",
-  "capabilities": ["storedCredentials"],
+  "capabilities": ["storedCredentials", "endpoints"],
+  "api": {
+    "callbacks": [
+      { "method": "post", "path": "/webhook" }
+    ]
+  },
   "category": "Payment Gateways",
   "color": "#000000",
   "tags": ["payments", "checkout", "mollie", "ideal", "cards"],
@@ -14,7 +19,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Mollie.Application.MolliePaymentGateway",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.4.0",
+  "minHostVersion": "0.8.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-mollie#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-mollie/issues",

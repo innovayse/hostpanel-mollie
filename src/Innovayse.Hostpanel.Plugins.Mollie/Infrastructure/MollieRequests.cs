@@ -36,7 +36,8 @@ internal static class MollieRequests
     /// Builds the create-payment body: one payment on Mollie's own checkout page, with the payer returned to the host's
     /// URL whatever the outcome (the host reads the outcome from the status, not from the URL). No method is named, so
     /// the payer chooses on Mollie's page. The payer's e-mail address goes in as the billing e-mail, which bank
-    /// transfer needs to send its instructions. A payment that is to save the method is the first of a series of its
+    /// transfer needs to send its instructions. When the host gives its callback address, the payment is told to notify
+    /// the webhook under it. A payment that is to save the method is the first of a series of its
     /// customer, which is what makes Mollie create the mandate.
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
@@ -64,6 +65,11 @@ internal static class MollieRequests
         if (UsableEmail(instruction.PayerEmail) is { } email)
         {
             body["billingAddress"] = new JsonObject { ["email"] = email };
+        }
+
+        if (MollieWebhook.UrlFor(instruction.CallbackBaseUrl) is { } webhookUrl)
+        {
+            body["webhookUrl"] = webhookUrl;
         }
 
         if (customerId is not null)

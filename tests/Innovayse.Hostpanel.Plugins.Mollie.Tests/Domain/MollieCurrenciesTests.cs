@@ -65,8 +65,8 @@ public class MollieCurrenciesTests
     [InlineData("JPY", "10.5", null)]
     [InlineData("JPY", "9223372036854775807", long.MaxValue)]
     [InlineData("EUR", "92233720368547758.07", long.MaxValue)]
-    [InlineData("EUR", ".5", 50L)]
-    [InlineData("EUR", "5.", 500L)]
+    [InlineData("EUR", ".5", null)]
+    [InlineData("EUR", "5.", null)]
     [InlineData("EUR", "-10.50", null)]
     [InlineData("EUR", "0", null)]
     [InlineData("EUR", "0.00", null)]
@@ -80,6 +80,38 @@ public class MollieCurrenciesTests
         var currency = MollieCurrencies.FromAlpha(alpha)!;
 
         Assert.Equal(expected, MollieCurrencies.ToMinor(text, currency));
+    }
+
+    /// <summary>The decimals of a currency come from the SDK's ISO 4217 table.</summary>
+    /// <param name="alpha">The currency.</param>
+    /// <param name="expected">The decimals of its minor unit.</param>
+    [Theory]
+    [InlineData("EUR", 2)]
+    [InlineData("USD", 2)]
+    [InlineData("JPY", 0)]
+    [InlineData("ISK", 0)]
+    public void MinorDigits_ComeFromTheSdkTable(string alpha, int expected)
+    {
+        Assert.Equal(expected, MollieCurrencies.FromAlpha(alpha)!.MinorDigits);
+    }
+
+    /// <summary>Every currency of the table is known to the SDK, so no conversion fails on a listed one.</summary>
+    [Fact]
+    public void EveryListedCurrency_IsKnownToTheSdk()
+    {
+        var alphas = new[]
+        {
+            "AED", "AUD", "BGN", "BRL", "CAD", "CHF", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "ILS", "ISK", "JPY",
+            "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "RON", "RUB", "SEK", "SGD", "THB", "TWD", "USD", "ZAR",
+        };
+
+        foreach (var alpha in alphas)
+        {
+            var currency = MollieCurrencies.FromAlpha(alpha);
+
+            Assert.NotNull(currency);
+            Assert.InRange(currency.MinorDigits, 0, 4);
+        }
     }
 
     /// <summary>A currency is found by its code in any case, and an unsupported one is not found.</summary>

@@ -6,6 +6,28 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Added
+
+- A payment webhook. A payment created with the callback address the host gives (`PaymentInstruction.CallbackBaseUrl`)
+  is told to notify `/webhook` under it (`webhookUrl`), and the plugin declares that route under `api.callbacks` with the
+  `endpoints` capability. Mollie posts only the id of the payment and signs nothing, so the endpoint treats the body as a
+  hint: when it holds a payment id it asks the host to read that payment again (`RequestOrderReadAsync`), which asks
+  Mollie with the API key, and it answers an empty `200` whatever arrives. A forged id costs one extra read and settles
+  nothing. A host that gives no callback address, or one that is not an absolute https address, gets payments without a
+  webhook and settles by polling as before.
+- Each saved method reports its kind: a card, the SEPA direct debit mandate, or the PayPal wallet.
+
+### Changed
+
+- The SDK pin moves from 3.7.0 to 3.11.0, and `minHostVersion` from 0.4.0 to 0.8.0 because the webhook uses members that
+  came with 3.11.0.
+- The conversion between minor units and Mollie's decimal text uses the SDK's `PluginMoney`, and the number of decimals of
+  a currency comes from the SDK's ISO 4217 table. The plugin keeps only the list of currencies Mollie settles in and its
+  refusal of a zero or negative amount. A decimal text with no digit before or after the dot is no longer read as an
+  amount.
+
 ## [1.1.0]
 
 ### Added

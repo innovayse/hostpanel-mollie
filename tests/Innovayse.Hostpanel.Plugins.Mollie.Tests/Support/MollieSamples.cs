@@ -169,6 +169,17 @@ internal static class MollieSamples
             + "\"consumerAccount\":\"NL55INGB0000000000\",\"consumerBic\":\"INGBNL2A\"}}";
     }
 
+    /// <summary>Builds a PayPal mandate answer.</summary>
+    /// <param name="status">The mandate status word.</param>
+    /// <param name="id">The mandate id.</param>
+    /// <returns>The JSON.</returns>
+    public static string PayPalMandate(string status = "valid", string id = "mdt_paypal0001")
+    {
+        return "{\"resource\":\"mandate\",\"id\":\"" + id + "\",\"status\":\"" + status
+            + "\",\"method\":\"paypal\",\"details\":{\"consumerName\":\"T. Payer\","
+            + "\"consumerAccount\":\"payer@example.test\"}}";
+    }
+
     /// <summary>Builds the answer of the mandate list.</summary>
     /// <param name="mandates">The mandate objects to embed, already written as JSON.</param>
     /// <returns>The JSON.</returns>

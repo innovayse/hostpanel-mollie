@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Lifecycle;
@@ -22,13 +23,13 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Application;
 /// plugin reads its state when the host asks for the status, cancels it while it is unsettled, and refunds it on
 /// request. It keeps payment methods as Mollie customers and mandates, so the host can charge a saved method without
 /// the payer present, and it implements <see cref="IPluginStatus"/> so the admin's Test Connection makes a real
-/// authenticated call. It has no webhook: the SDK gives a callback no way to settle a payment, so settlement is the
-/// host's polling of
-/// <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Mollie's own state. Configured from the
-/// admin Integrations page through the <c>integration:mollie:*</c> settings.
+/// authenticated call. Settlement is the host reading <see cref="GetStatusAsync(string, CancellationToken)"/>, which
+/// always asks Mollie for its own state. A payment is also told to notify the webhook the plugin declares, which only
+/// asks the host for that same read sooner (see <see cref="MollieWebhookEndpoint"/>). Configured from the admin
+/// Integrations page through the <c>integration:mollie:*</c> settings.
 /// </summary>
 public sealed class MolliePaymentGateway
-    : PaymentGatewayBase, IPaymentCancelPlugin, IStoredCredentialPlugin, IPluginStatus
+    : PaymentGatewayBase, IPaymentCancelPlugin, IStoredCredentialPlugin, IPluginStatus, IPluginEndpoints
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "mollie";
@@ -273,6 +274,16 @@ public sealed class MolliePaymentGateway
         // A blank id would protect nothing and match every refund that carries no id, so it is refused before any call.
         ArgumentException.ThrowIfNullOrWhiteSpace(instruction.RefundId);
         return await RefundCoreAsync(instruction.GatewayOrderId, instruction.AmountMinor, instruction.RefundId, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The one route the plugin declares is Mollie's payment webhook. It settles nothing: it only asks the host to read
+    /// the payment named in the body again, and answers <c>200</c> whatever arrives.
+    /// </remarks>
+    public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    {
+        return await new MollieWebhookEndpoint().HandleAsync(call, ct);
     }
 
     /// <inheritdoc/>

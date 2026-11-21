@@ -66,6 +66,34 @@ public sealed class MollieRequestsTests
         Assert.Equal("first", body.RootElement.GetProperty("sequenceType").GetString());
     }
 
+    /// <summary>The payment names the webhook under the callback address the host gave, with one slash.</summary>
+    [Fact]
+    public void CreatePayment_WithACallbackAddress_CarriesTheWebhookUrl()
+    {
+        var instruction = Instruction with { CallbackBaseUrl = "https://panel.example.test/callback/" };
+
+        using var body = Parse(MollieRequests.CreatePayment(instruction, Euro, null));
+
+        Assert.Equal(
+            "https://panel.example.test/callback/webhook", body.RootElement.GetProperty("webhookUrl").GetString());
+    }
+
+    /// <summary>No callback address, or one that is not an absolute https address, leaves the webhook out.</summary>
+    /// <param name="callbackBaseUrl">The address the host gave, or <see langword="null"/>.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("http://panel.example.test/callback")]
+    [InlineData("/callback")]
+    public void CreatePayment_WithoutAUsableCallbackAddress_LeavesTheWebhookOut(string? callbackBaseUrl)
+    {
+        var instruction = Instruction with { CallbackBaseUrl = callbackBaseUrl };
+
+        using var body = Parse(MollieRequests.CreatePayment(instruction, Euro, null));
+
+        Assert.False(body.RootElement.TryGetProperty("webhookUrl", out _));
+    }
+
     /// <summary>The payer's e-mail address is the billing e-mail when it is a plain address.</summary>
     [Fact]
     public void CreatePayment_WithAnEmail_CarriesTheBillingEmail()

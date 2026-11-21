@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Mollie.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Mollie.Tests.Domain;
@@ -100,6 +101,22 @@ public sealed class MollieMandateTests
 
         Assert.Null(mandate.Brand);
         Assert.Null(mandate.Last4);
+    }
+
+    /// <summary>The kind follows the method word, and a word the plugin does not know reads as a card.</summary>
+    /// <param name="method">The method word.</param>
+    /// <param name="expected">The kind.</param>
+    [Theory]
+    [InlineData("creditcard", SavedMethodKind.Card)]
+    [InlineData("directdebit", SavedMethodKind.Mandate)]
+    [InlineData("paypal", SavedMethodKind.Wallet)]
+    [InlineData("bitcoin", SavedMethodKind.Card)]
+    [InlineData(null, SavedMethodKind.Card)]
+    public void Kind_FollowsTheMethodWord(string? method, SavedMethodKind expected)
+    {
+        var mandate = new MollieMandate("mdt_kind0001", "valid", method, null, null, null, null);
+
+        Assert.Equal(expected, mandate.Kind);
     }
 
     /// <summary>An answer is for the mandate asked about only when it carries exactly that id.</summary>
