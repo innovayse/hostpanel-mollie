@@ -366,9 +366,28 @@ public sealed class MollieStoredMethodsTests
             new[]
             {
                 new SavedMethod(MollieSamples.MandateId, "Visa", "1234", 8, 2030, true),
-                new SavedMethod("mdt_bank00001", "SEPA", "0000", 0, 0, false),
+                new SavedMethod("mdt_bank00001", "SEPA", "0000", 0, 0, false) { Kind = SavedMethodKind.Mandate },
             },
             methods.ToArray());
+    }
+
+    /// <summary>
+    /// Each method carries its kind: a card, the direct debit mandate and the PayPal wallet, and only the card has an
+    /// expiry.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ListMethodsAsync_ReportsTheKindOfEachMethod()
+    {
+        var harness = WithMandates(
+            MollieSamples.CardMandate(), MollieSamples.BankMandate(), MollieSamples.PayPalMandate());
+
+        var methods = await harness.Gateway.ListMethodsAsync(MollieSamples.CustomerId, CancellationToken.None);
+
+        Assert.Equal(
+            new[] { SavedMethodKind.Card, SavedMethodKind.Mandate, SavedMethodKind.Wallet },
+            methods.Select(m => m.Kind).ToArray());
+        Assert.Equal(new[] { true, false, false }, methods.Select(m => m.HasExpiry).ToArray());
     }
 
     /// <summary>The method the host chose is the default, and a chosen mandate that is gone is not.</summary>

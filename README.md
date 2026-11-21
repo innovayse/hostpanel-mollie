@@ -12,8 +12,8 @@ checkout page, where Mollie offers the payment methods enabled on the account (c
 cancels an unsettled payment and refunds a paid one on request. It is an external plugin: a separate .NET class library that references only the published
 `Hostpanel.Sdk` package.
 
-- Plugin id: `mollie`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Plugin id: `mollie`, type `Payment`, manifest version 2, needs Hostpanel 0.8.0 or later.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: Mollie Payments API v2, `https://api.mollie.com`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
@@ -22,14 +22,14 @@ cancels an unsettled payment and refunds a paid one on request. It is an externa
 
 | Host operation | Mollie API | Notes |
 |---|---|---|
-| Start a payment | `POST /v2/payments` | One payment with the amount, a description (the invoice text, else the order number), the return address as `redirectUrl`, the order number in `metadata`, and a `locale` when Mollie has one for the payer's language. The payer is redirected to the `checkout` link. Only a `mollie.com` address is ever returned to the host. The return address must be an absolute `https` address. The `Idempotency-Key` is a digest of the order number, amount, currency and return address, so a retry cannot create a second payment and a changed request never gets an earlier payment back. The payer's e-mail address, when it is a plain address, is sent as `billingAddress.email`, which bank transfer payments need to send their instructions. A payment the host asks to save the method of (`SavePaymentMethod` with a Mollie customer in `CustomerRef`) is the first payment of that customer (`sequenceType` `first`, `customerId`), so Mollie creates the mandate. |
+| Start a payment | `POST /v2/payments` | One payment with the amount, a description (the invoice text, else the order number), the return address as `redirectUrl`, the order number in `metadata`, and a `locale` when Mollie has one for the payer's language. The payer is redirected to the `checkout` link. Only a `mollie.com` address is ever returned to the host. The return address must be an absolute `https` address. The `Idempotency-Key` is a digest of the order number, amount, currency, return address and customer, so a retry cannot create a second payment and a changed request never gets an earlier payment back. The payer's e-mail address, when it is a plain address, is sent as `billingAddress.email`, which bank transfer payments need to send their instructions. When the host gives its callback address, the payment is told to notify the webhook under it (`webhookUrl`, see "Webhook" below). A payment the host asks to save the method of (`SavePaymentMethod` with a Mollie customer in `CustomerRef`) is the first payment of that customer (`sequenceType` `first`, `customerId`), so Mollie creates the mandate. |
 | Read the status | `GET /v2/payments/{id}` | `paid` is `Paid`, with the payment id as transaction id and the amount and currency, which the host compares with the invoice, but only when the answer checks out: it is the payment that was asked for, its currency is one the plugin knows, and its amount reads exactly (a value with more decimals than the currency has is never rounded). Anything else that says `paid` is `Pending` and logs a warning, so it credits nothing. `open`, `pending`, `authorized` and every unknown status are `Pending`. `expired`, `canceled` and `failed` are `Declined`. A payment id Mollie does not know is raised, never read as declined, because a key of another profile or organisation reads the same way; when the key of the other mode is saved and knows the payment, the error says it is a mode mismatch. A decline is only ever a state Mollie reports itself. Every other refusal (401, 403, 422, 429) and an outage are raised too, so the host asks again. A paid first payment that created a mandate also reports the stored method in `GatewayPaymentStatus.SavedMethod`. |
 | Cancel | `GET` payment, then `DELETE /v2/payments/{id}` | Implements `IPaymentCancelPlugin`. Cancels only a payment Mollie marks `isCancelable`. Answers `AlreadyCancelled` for a cancelled payment and `NotCancellable` for a payment that cannot be (also when Mollie refuses the delete with 422 because it settled meanwhile). A payment unknown under the key of the mode but known under the other key is raised as a mode mismatch. Anything else, including 401, 403 and 429, is raised. |
 | Refund | `GET` payment, `GET /v2/payments/{id}/refunds`, then `POST /v2/payments/{id}/refunds` | Full or partial, in the payment's currency, only for a `paid` payment. The host's refund id is the `Idempotency-Key` and is also kept in the refund's `metadata`: a retry first looks the id up among the payment's refunds and answers the reference of the refund found, so it cannot refund twice even after Mollie has forgotten the idempotency key. When the refund list has more than one page and the host id is not on the first, the refund fails closed instead of risking a second one. A refund for more than `amountRemaining` of the payment is refused before it is sent; a payment that does not say how much can still be refunded fails closed, and a retry that finds its earlier refund is answered before this check. A refund that is `failed`, `canceled` or has an unknown status is raised, never reported as done. `queued`, `pending`, `processing` and `refunded` are accepted. |
 | Test Connection | `GET /v2/methods` | The plugin reports its state through `IPluginStatus`: healthy when Mollie accepts the key of the mode (the detail lists the enabled methods), degraded when no method is enabled, unavailable when the key is refused (401 or 403), a setting is missing or wrong, or Mollie cannot be asked. The detail never repeats a key or a vendor text. |
 | Saved methods | customers and mandates | Implements `IStoredCredentialPlugin` (the `storedCredentials` capability). See "Saved methods" below. |
 
-Amounts: the host's minor units are converted with the currency's ISO 4217 exponent. Mollie takes the value as text with that many decimals (`10.50`, and `1050` for
+Amounts: the host's minor units are converted with the SDK's `PluginMoney` and the currency's ISO 4217 decimals. Mollie takes the value as text with that many decimals (`10.50`, and `1050` for
 yen and krona). An amount Mollie reports with more decimals than the currency has is not rounded.
 
 ## Settings
@@ -65,7 +65,7 @@ mandate per method. The mandate id is the method reference the host keeps.
   that cannot be charged leaves the payment paid with no method.
 - **The list.** `ListMethodsAsync` lists the valid mandates of the customer, newest first: a card shows its brand, its
   last four digits and its expiry, a bank account shows `SEPA` and the last four characters of its IBAN, a PayPal account
-  shows `PayPal`. Mollie has no default method, so the choice made with `SetDefaultMethodAsync` is kept in the plugin
+  shows `PayPal`. Each method also reports its kind: `Card`, `Mandate` for the SEPA direct debit mandate and `Wallet` for PayPal. Mollie has no default method, so the choice made with `SetDefaultMethodAsync` is kept in the plugin
   store (`default:<customer id>`); without a choice, or when the chosen mandate is gone, the newest one is the default.
 - **Removing.** `RemoveMethodAsync` revokes the mandate (`DELETE /v2/customers/{id}/mandates/{mandateId}`); a mandate
   already gone is not a failure.
@@ -82,19 +82,33 @@ Every id that reaches a path is checked to be a Mollie customer or mandate id fi
 
 ## Decisions and what is not built
 
-- **Webhooks are not built.** See "No webhook" below. The same holds for chargebacks, which need a state the SDK does
-  not have yet.
+- **Chargebacks are not built.** They need a state the SDK does not have yet.
 - **More than one currency is not built.** It needs a currency on `PaymentInstruction`, an SDK change.
-- **The expiry of a payment (`expiresAt`, and `dueDate` for bank transfer) is not set from the invoice.** The payment
-  instruction does not carry the invoice's due date, so there is nothing to take it from; the plugin does not invent one.
+- **The expiry of a payment (`expiresAt`, and `dueDate` for bank transfer) is not set from the invoice.** Mollie's
+  reference says that `dueDate` is a `YYYY-MM-DD` date for bank transfer, but it does not say what a payment that names no
+  method does with it, and the payment is created without a method so the payer chooses on Mollie's page. Until that is
+  confirmed in the test mode, `PaymentInstruction.DueAt` is not sent.
+- **The payer's name, country and phone number are not sent.** Mollie's address object takes a name only together with a
+  street, a city and a country, and the plugin has no street. A partial address could make a payment fail, so only the
+  e-mail address is sent. Mollie documents no phone number for a hosted checkout payment.
+- **Invoice lines are not sent.** Mollie's lines need a VAT rate and a VAT amount for each line, and the payment
+  instruction carries no tax, so the lines would be invented numbers.
 - **Payment links, Mollie subscriptions and the Orders API are not planned.** The host owns billing and its own renewal
   invoices, so a subscription at Mollie would only disagree with it, and Mollie steers new work to the Payments API, so a
   new integration does not use the Orders API. Payment links would only be needed if the host offered a "send link"
   action, which it does not.
 
-## No webhook
+## Webhook
 
-The plugin has no webhook route. Mollie notifies a payment's `webhookUrl` with only the payment id, and the SDK gives a callback no way to settle a payment, so such an endpoint would only cost a call to Mollie for every anonymous request and change nothing. Payments settle through `GetStatusAsync`, which the host's reconciliation polls and which always reads Mollie's own state. Payments are created without a webhook address.
+A payment created with the callback address the host gives (`PaymentInstruction.CallbackBaseUrl`, an absolute https
+address) carries `webhookUrl`, the base address with `/webhook` appended, and the plugin declares that route under
+`api.callbacks` with the `endpoints` capability. Mollie posts `id=tr_xxxxx` as a url encoded form on every status change of
+the payment and sends nothing else, and it signs nothing. The endpoint therefore decides nothing from the body: when the
+body holds a payment id it asks the host to read that payment again (`RequestOrderReadAsync`), which calls
+`GetStatusAsync` and so asks Mollie with the API key, and it answers an empty `200` whatever arrives, as Mollie asks, so a
+body that is not a payment id never makes Mollie retry. A forged id costs one extra read and settles nothing. A host that
+gives no callback address gets payments without a webhook, and every payment still settles through the host's polling of
+`GetStatusAsync`.
 
 ## Assumptions to verify in the sandbox
 
@@ -112,6 +126,8 @@ These follow Mollie's published API and have not been run against Mollie from th
   first, with a next page link that carries the `from` cursor.
 - `GET /v2/methods` with an API key lists the methods enabled for the profile of the key, and answers 401 for a key that
   is refused.
+- A payment created with a `webhookUrl` is notified with the form post described under "Webhook", and Mollie accepts the
+  base address the host gives with `/webhook` appended.
 - Mollie remembers an `Idempotency-Key` for at least an hour, which is what keeps two creates of one customer apart from
   two customers.
 

@@ -252,7 +252,10 @@ internal sealed class MollieStoredMethods
     /// <returns>The method.</returns>
     private static SavedMethod ToMethod(string id, MollieMandate mandate, bool isDefault)
     {
-        return new SavedMethod(id, mandate.Brand, mandate.Last4, mandate.ExpiryMonth, mandate.ExpiryYear, isDefault);
+        return new SavedMethod(id, mandate.Brand, mandate.Last4, mandate.ExpiryMonth, mandate.ExpiryYear, isDefault)
+        {
+            Kind = mandate.Kind,
+        };
     }
 
     /// <summary>Refuses a customer reference that is not a Mollie customer id.</summary>

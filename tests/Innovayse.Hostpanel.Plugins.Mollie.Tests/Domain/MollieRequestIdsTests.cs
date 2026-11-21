@@ -17,6 +17,18 @@ public class MollieRequestIdsTests
     }
 
     /// <summary>
+    /// The key is pinned to the digest it had before the webhook existed, so a retry across an upgrade reuses the key
+    /// and never creates a second payment.
+    /// </summary>
+    [Fact]
+    public void ForPayment_KeepsTheDigestOfEarlierReleases()
+    {
+        Assert.Equal(
+            "hostpanel-payment-a671d26c63f45d46ebeb636bc9ea48a60268e1da200f33f9ad25dc726fa02b51",
+            MollieRequestIds.ForPayment("INV-1", 1050, "EUR", "https://shop.example.test/back", null));
+    }
+
+    /// <summary>
     /// A change to any field of the payment, the customer included, gives another key, so an earlier payment is never
     /// returned for it.
     /// </summary>

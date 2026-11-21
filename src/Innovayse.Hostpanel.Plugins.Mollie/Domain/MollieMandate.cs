@@ -1,4 +1,5 @@
 using System.Globalization;
+using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Mollie.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Mollie.Domain;
@@ -55,6 +56,17 @@ internal sealed record MollieMandate(
         BankMethod => BankBrand,
         PayPalMethod => PayPalBrand,
         _ => null,
+    };
+
+    /// <summary>
+    /// Gets the kind of stored method the mandate is: a card, the SEPA direct debit mandate the payer signed, or a
+    /// PayPal wallet. A method word Mollie adds later reads as a card, the SDK's default, and shows no brand.
+    /// </summary>
+    public SavedMethodKind Kind => Method switch
+    {
+        BankMethod => SavedMethodKind.Mandate,
+        PayPalMethod => SavedMethodKind.Wallet,
+        _ => SavedMethodKind.Card,
     };
 
     /// <summary>

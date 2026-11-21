@@ -65,6 +65,36 @@ public class MollieCreatePaymentTests
         Assert.NotEqual(keys[0], keys[2]);
     }
 
+    /// <summary>
+    /// A host that gives its callback address has the payment told to notify the webhook under it, and the payment key
+    /// is the same with or without that address, so a retry across an upgrade never creates a second payment.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithACallbackAddress_NamesTheWebhook()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
+        var instruction = Instruction with
+        {
+            CallbackBaseUrl = "https://panel.example.test/api/plugins/mollie/callback",
+        };
+
+        await harness.Gateway.CreatePaymentAsync(instruction, CancellationToken.None);
+        await harness.Gateway.CreatePaymentAsync(
+            instruction with { CallbackBaseUrl = "https://other.example.test/callback" }, CancellationToken.None);
+        await harness.Gateway.CreatePaymentAsync(Instruction, CancellationToken.None);
+
+        var requests = harness.Handler.Requests;
+        Assert.Contains(
+            "\"webhookUrl\":\"https://panel.example.test/api/plugins/mollie/callback/webhook\"",
+            requests[0].Body,
+            StringComparison.Ordinal);
+        Assert.Equal(requests[0].Headers["Idempotency-Key"], requests[1].Headers["Idempotency-Key"]);
+        Assert.Equal(requests[0].Headers["Idempotency-Key"], requests[2].Headers["Idempotency-Key"]);
+    }
+
     /// <summary>A return address that is not https is refused before any call.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
