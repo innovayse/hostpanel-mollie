@@ -140,7 +140,7 @@ The cover and three screenshots are in `screenshots/` and ship in the package; t
 
 ## Brand assets
 
-The plugin icon, the cover and the screenshots show the official Mollie logo, unaltered: black on white in the icon (with the clear space of the official clear space file) and the official white version on the dark cover and hero. It comes from the Mollie logo pack on Mollie's resources page, https://www.mollie.com/resources. The Mollie name and logo belong to Mollie B.V. and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
+The plugin icon is Mollie's official square app icon, as the site of Mollie publishes it. The cover and the screenshots show the official Mollie logo, unaltered: the official white version on the dark cover and hero. The logo comes from the Mollie logo pack on Mollie's resources page, https://www.mollie.com/resources. The Mollie name and logo belong to Mollie B.V. and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
 
 ## Development
 
