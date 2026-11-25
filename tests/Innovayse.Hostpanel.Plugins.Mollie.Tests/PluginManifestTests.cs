@@ -217,55 +217,33 @@ public class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships
-    /// and is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package and a hex colour for the fallback block, and the icon file ships
+    /// and is the brand's official app icon: a PNG (the signature is checked) that is square and at least 32 pixels
+    /// wide, so it stays readable at small sizes.
     /// </summary>
     [Fact]
-    public void Manifest_IconIsAPlainSvgInsideThePackage()
+    public void Manifest_IconIsTheOfficialSquarePngInsideThePackage()
     {
         using var manifest = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json")));
         var icon = manifest.RootElement.GetProperty("icon").GetString();
 
-        Assert.Equal("assets/icon.svg", icon);
+        Assert.Equal("assets/icon.png", icon);
         Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString());
 
         var path = Path.Combine(AppContext.BaseDirectory, icon!);
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
-        // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = System.Xml.Linq.XDocument.Load(path).Root!;
-        Assert.Equal("svg", root.Name.LocalName);
-        Assert.Equal("http://www.w3.org/2000/svg", root.Name.NamespaceName);
+        var bytes = File.ReadAllBytes(path);
+        byte[] signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        Assert.True(bytes.Length > 24, "The icon is too short to be a PNG.");
+        Assert.Equal(signature, bytes[..signature.Length]);
 
-        var forbidden = new[]
-        {
-            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
-        };
-        foreach (var element in root.DescendantsAndSelf())
-        {
-            Assert.DoesNotContain(element.Name.LocalName, forbidden);
-
-            foreach (var attribute in element.Attributes())
-            {
-                Assert.False(
-                    attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase),
-                    $"Event handler {attribute.Name.LocalName} is not allowed.");
-
-                if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
-                {
-                    Assert.StartsWith("#", attribute.Value);
-                }
-
-                if (attribute.Name.LocalName != "xmlns"
-                    && attribute.Name.NamespaceName != "http://www.w3.org/2000/xmlns/")
-                {
-                    Assert.DoesNotContain("javascript:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("http:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("https:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("data:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                }
-            }
-        }
+        // The IHDR chunk follows the signature: its width and height are big-endian 32-bit integers at
+        // offsets 16 and 20.
+        var width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
+        var height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
+        Assert.Equal(width, height);
+        Assert.True(width >= 32, $"The icon is {width} pixels wide; it must be at least 32.");
     }
 }

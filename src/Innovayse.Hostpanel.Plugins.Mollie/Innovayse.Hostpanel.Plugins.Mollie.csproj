@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Mollie</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Mollie</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <Description>Mollie payment gateway plugin for Hostpanel: hosted checkout, refunds and cancellation.</Description>
   </PropertyGroup>
 
@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <None Include="plugin.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="assets/icon.svg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="assets/icon.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
