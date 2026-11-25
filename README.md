@@ -12,7 +12,7 @@ checkout page, where Mollie offers the payment methods enabled on the account (c
 cancels an unsettled payment and refunds a paid one on request. It is an external plugin: a separate .NET class library that references only the published
 `Hostpanel.Sdk` package.
 
-- Plugin id: `mollie`, type `Payment`, manifest version 2, needs Hostpanel 0.8.0 or later.
+- Plugin id: `mollie`, type `Payment`, manifest version 2, needs Hostpanel 0.10.0 or later.
 - SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: Mollie Payments API v2, `https://api.mollie.com`.
