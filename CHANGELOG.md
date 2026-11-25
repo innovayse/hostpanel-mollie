@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.2]
+
+### Fixed
+
+- The minimum host version is 0.10.0, the first Hostpanel that ships Hostpanel.Sdk 3.11.0, so the marketplace accepts the package.
+
 ## [1.2.1]
 
 ### Changed
