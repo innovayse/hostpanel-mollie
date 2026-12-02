@@ -39,7 +39,7 @@ Configured on the Integrations page after installing the plugin.
 | Key | Type | Required | Meaning |
 |---|---|---|---|
 | `mode` | select: `test`, `live` | yes | Which API key is used. An empty value or any value other than these is refused, so a typo or a half-configured plugin cannot reach live money. |
-| `test_api_key` | secret | for test mode | The test API key from the Mollie dashboard, starting with `test_`. Stored encrypted by the host and never logged. |
+| `test_api_key` | secret | for test mode | The test API key from the Mollie dashboard, starting with `test_`. Stored encrypted by the host and never logged; tests capture every log line of create, status, refund and the webhook, including refusals and transport failures, and assert no API key, Mollie error text, payer email, mandate or customer detail appears. |
 | `live_api_key` | secret | for live mode | The live API key, starting with `live_`. A key that does not start with the prefix of the active mode is refused before any call. |
 | `currency` | select (29 Mollie currencies) | yes | The one currency the plugin charges in. An empty value is refused like a wrong one; there is no default currency. The host offers Mollie only for invoices in this currency. |
 
