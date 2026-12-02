@@ -6,6 +6,10 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tests that record every log line of create, status, refund (refusals and transport failures) and the webhook, and prove that no API key, Mollie error text, payer email, mandate or customer detail reaches a log.
+
 ## [1.2.2]
 
 ### Fixed

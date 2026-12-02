@@ -1,7 +1,6 @@
 using Innovayse.Hostpanel.Plugins.Mollie.Application;
 using Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Innovayse.Hostpanel.Plugins.Mollie.Tests.Support;
 
@@ -32,8 +31,11 @@ internal sealed class GatewayHarness
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         Gateway = new MolliePaymentGateway(
-            configuration, NullLogger<MolliePaymentGateway>.Instance, new HttpClient(Handler), Store);
+            configuration, Logger, new HttpClient(Handler), Store);
     }
+
+    /// <summary>Gets the logger the gateway writes to; it keeps every line for the tests.</summary>
+    public RecordingLogger<MolliePaymentGateway> Logger { get; } = new();
 
     /// <summary>Gets the fake Mollie the gateway talks to.</summary>
     public FakeHttpMessageHandler Handler { get; } = new();
