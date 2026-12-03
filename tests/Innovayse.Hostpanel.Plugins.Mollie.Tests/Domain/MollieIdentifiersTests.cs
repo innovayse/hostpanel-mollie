@@ -32,6 +32,21 @@ public sealed class MollieIdentifiersTests
         Assert.False(MollieIdentifiers.IsCustomerId(id));
     }
 
+    /// <summary>A refund id is the prefix and letters and digits, and nothing else is one.</summary>
+    /// <param name="id">The text.</param>
+    /// <param name="expected">Whether it is a refund id.</param>
+    [Theory]
+    [InlineData("re_4qqhO89gsT", true)]
+    [InlineData("re_", false)]
+    [InlineData("tr_4qqhO89gsT", false)]
+    [InlineData("re_a/b", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsRefundId_AcceptsOnlyThePrefixAndPlainCharacters(string? id, bool expected)
+    {
+        Assert.Equal(expected, MollieIdentifiers.IsRefundId(id));
+    }
+
     /// <summary>A mandate id is the prefix and letters and digits.</summary>
     /// <param name="id">The text.</param>
     [Theory]

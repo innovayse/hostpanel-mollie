@@ -8,12 +8,13 @@
 **Configuration.** The settings are listed below. For how payment gateways are set up and how online payments are confirmed, see the [payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) in the Hostpanel documentation.
 
 A payment gateway plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse. Clients pay an invoice on Mollie's own
-checkout page, where Mollie offers the payment methods enabled on the account (cards, iDEAL and others); the plugin reports the payment's state to the host,
-cancels an unsettled payment and refunds a paid one on request. It is an external plugin: a separate .NET class library that references only the published
+checkout page, where Mollie offers the payment methods enabled on the account (cards, iDEAL and others); the plugin reports the payment's state to the host
+(including a payment charged back), cancels an unsettled payment and refunds a paid one on request, in the currency of
+the invoice. It is an external plugin: a separate .NET class library that references only the published
 `Hostpanel.Sdk` package.
 
-- Plugin id: `mollie`, type `Payment`, manifest version 2, needs Hostpanel 0.10.0 or later.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Plugin id: `mollie`, type `Payment`, manifest version 2, needs Hostpanel 0.12.0 or later.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: Mollie Payments API v2, `https://api.mollie.com`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
@@ -26,8 +27,15 @@ cancels an unsettled payment and refunds a paid one on request. It is an externa
 | Read the status | `GET /v2/payments/{id}` | `paid` is `Paid`, with the payment id as transaction id and the amount and currency, which the host compares with the invoice, but only when the answer checks out: it is the payment that was asked for, its currency is one the plugin knows, and its amount reads exactly (a value with more decimals than the currency has is never rounded). Anything else that says `paid` is `Pending` and logs a warning, so it credits nothing. `open`, `pending`, `authorized` and every unknown status are `Pending`. `expired`, `canceled` and `failed` are `Declined`. A payment id Mollie does not know is raised, never read as declined, because a key of another profile or organisation reads the same way; when the key of the other mode is saved and knows the payment, the error says it is a mode mismatch. A decline is only ever a state Mollie reports itself. Every other refusal (401, 403, 422, 429) and an outage are raised too, so the host asks again. A paid first payment that created a mandate also reports the stored method in `GatewayPaymentStatus.SavedMethod`. |
 | Cancel | `GET` payment, then `DELETE /v2/payments/{id}` | Implements `IPaymentCancelPlugin`. Cancels only a payment Mollie marks `isCancelable`. Answers `AlreadyCancelled` for a cancelled payment and `NotCancellable` for a payment that cannot be (also when Mollie refuses the delete with 422 because it settled meanwhile). A payment unknown under the key of the mode but known under the other key is raised as a mode mismatch. Anything else, including 401, 403 and 429, is raised. |
 | Refund | `GET` payment, `GET /v2/payments/{id}/refunds`, then `POST /v2/payments/{id}/refunds` | Full or partial, in the payment's currency, only for a `paid` payment. The host's refund id is the `Idempotency-Key` and is also kept in the refund's `metadata`: a retry first looks the id up among the payment's refunds and answers the reference of the refund found, so it cannot refund twice even after Mollie has forgotten the idempotency key. When the refund list has more than one page and the host id is not on the first, the refund fails closed instead of risking a second one. A refund for more than `amountRemaining` of the payment is refused before it is sent; a payment that does not say how much can still be refunded fails closed, and a retry that finds its earlier refund is answered before this check. A refund that is `failed`, `canceled` or has an unknown status is raised, never reported as done. `queued`, `pending`, `processing` and `refunded` are accepted. |
+| Refund state | `GET /v2/payments/{id}/refunds/{refundId}` | Implements `IPaymentRefundStatePlugin`. Starting a refund answers completed for `refunded` and pending for `queued`, `pending` and `processing`; the host keeps the amount reserved and reads the refund again until it is `refunded` (completed) or `failed` and `canceled` (failed). A refund status the plugin does not know is raised. A refund whose `RefundInstruction.Currency` differs from the payment's currency is refused before it is sent. |
+| Chargebacks | `amountChargedBack` of `GET /v2/payments/{id}` | A paid payment charged back for its whole amount is reported as `Reversed`, so the host reopens the invoice. A part charged back stays paid and logs a warning. An amount that cannot be read is pending. |
 | Test Connection | `GET /v2/methods` | The plugin reports its state through `IPluginStatus`: healthy when Mollie accepts the key of the mode (the detail lists the enabled methods), degraded when no method is enabled, unavailable when the key is refused (401 or 403), a setting is missing or wrong, or Mollie cannot be asked. The detail never repeats a key or a vendor text. |
 | Saved methods | customers and mandates | Implements `IStoredCredentialPlugin` (the `storedCredentials` capability). See "Saved methods" below. |
+
+Currencies: every currency Mollie settles in is accepted (`AcceptsCurrency`), and each payment, charge and refund is in
+the currency of its invoice (`PaymentInstruction.Currency`, `StoredChargeInstruction.Currency`, `RefundInstruction.Currency`).
+The `currency` setting is the default, used for `CurrencyCode`, for the payment that only stores a method and for a host
+that sends no currency.
 
 Amounts: the host's minor units are converted with the SDK's `PluginMoney` and the currency's ISO 4217 decimals. Mollie takes the value as text with that many decimals (`10.50`, and `1050` for
 yen and krona). An amount Mollie reports with more decimals than the currency has is not rounded.
@@ -41,7 +49,7 @@ Configured on the Integrations page after installing the plugin.
 | `mode` | select: `test`, `live` | yes | Which API key is used. An empty value or any value other than these is refused, so a typo or a half-configured plugin cannot reach live money. |
 | `test_api_key` | secret | for test mode | The test API key from the Mollie dashboard, starting with `test_`. Stored encrypted by the host and never logged; tests capture every log line of create, status, refund and the webhook, including refusals and transport failures, and assert no API key, Mollie error text, payer email, mandate or customer detail appears. |
 | `live_api_key` | secret | for live mode | The live API key, starting with `live_`. A key that does not start with the prefix of the active mode is refused before any call. |
-| `currency` | select (29 Mollie currencies) | yes | The one currency the plugin charges in. An empty value is refused like a wrong one; there is no default currency. The host offers Mollie only for invoices in this currency. |
+| `currency` | select (29 Mollie currencies) | yes | The default currency. An empty value is refused like a wrong one. Invoices in any other Mollie currency are charged in their own currency. |
 
 The key of the inactive mode may stay empty, but when it is saved the plugin uses it for one extra look, to tell a payment made in the other mode from one that does not exist. Mollie has one API host; the key decides whether a payment is a test payment. A key is trimmed before it is used.
 
@@ -82,12 +90,15 @@ Every id that reaches a path is checked to be a Mollie customer or mandate id fi
 
 ## Decisions and what is not built
 
-- **Chargebacks are not built.** They need a state the SDK does not have yet.
-- **More than one currency is not built.** It needs a currency on `PaymentInstruction`, an SDK change.
-- **The expiry of a payment (`expiresAt`, and `dueDate` for bank transfer) is not set from the invoice.** Mollie's
-  reference says that `dueDate` is a `YYYY-MM-DD` date for bank transfer, but it does not say what a payment that names no
-  method does with it, and the payment is created without a method so the payer chooses on Mollie's page. Until that is
-  confirmed in the test mode, `PaymentInstruction.DueAt` is not sent.
+- **A part charged back is not reversed.** `GatewayPaymentState.Reversed` takes the whole payment back, so only a payment
+  charged back for all of its amount is reported as reversed.
+- **No failure reason is reported.** Mollie's reference documents no decline code on a payment (`details` is per method,
+  and `statusReason` is for point of sale only), so `GatewayPaymentStatus.FailureReason` stays empty rather than mapped
+  from a guess.
+- **The expiry of a payment is not set from the invoice.** `expiresAt` is a read-only field of the payment, not a request
+  parameter, so it cannot be set. `dueDate` is a `YYYY-MM-DD` date, and Mollie's reference does not say what a payment
+  that names no method does with it; the payment is created without a method so the payer chooses on Mollie's page.
+  Until that is confirmed in the test mode, `PaymentInstruction.DueAt` is not sent.
 - **The payer's name, country and phone number are not sent.** Mollie's address object takes a name only together with a
   street, a city and a country, and the plugin has no street. A partial address could make a payment fail, so only the
   e-mail address is sent. Mollie documents no phone number for a hosted checkout payment.
@@ -117,6 +128,11 @@ These follow Mollie's published API and have not been run against Mollie from th
 - A refund created with a `metadata` object returns that object in the refund list, which the retry lookup relies on.
 - `DELETE /v2/payments/{id}` answers `200` with the payment, and `422` for a payment that is no longer cancelable.
 - ISK and JPY take whole units and every other listed currency takes its ISO 4217 decimals.
+- A payment charged back carries `amountChargedBack` with the total charged back in the currency of the payment, and
+  Mollie keeps its status `paid`; the webhook is called again for it, which asks the host to read it. If the webhook is
+  not called, the host's polling of the status finds it.
+- `GET /v2/payments/{id}/refunds/{refundId}` answers the refund with the status words `queued`, `pending`,
+  `processing`, `refunded`, `failed` and `canceled`.
 - A paid payment carries `amountRemaining` (the part that can still be refunded), which the refund check relies on.
 - A first payment with an amount of `0.00` and `sequenceType` `first` is accepted for a card and creates a valid mandate,
   and a first payment with `customerId` creates the mandate named in the `mandateId` of the paid payment.

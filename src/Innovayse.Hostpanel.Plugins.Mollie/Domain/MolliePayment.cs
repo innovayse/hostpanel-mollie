@@ -24,6 +24,13 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Domain;
 /// <param name="MandateId">
 /// The mandate a first payment created or a recurring payment charged, or <see langword="null"/> for none.
 /// </param>
+/// <param name="ChargedBackValue">
+/// The total charged back on the payment, as decimal text with a dot, or <see langword="null"/> when Mollie names none
+/// (it names it only when the total is not zero).
+/// </param>
+/// <param name="ChargedBackCurrencyCode">
+/// The alphabetic currency code of the charged back amount, or <see langword="null"/> when missing.
+/// </param>
 /// <param name="ChargeKey">
 /// The idempotency key of the host's stored charge that the plugin wrote into the metadata, or <see langword="null"/>.
 /// </param>
@@ -39,7 +46,9 @@ internal sealed record MolliePayment(
     string? SequenceType = null,
     string? CustomerId = null,
     string? MandateId = null,
-    string? ChargeKey = null)
+    string? ChargeKey = null,
+    string? ChargedBackValue = null,
+    string? ChargedBackCurrencyCode = null)
 {
     /// <summary>
     /// Tells whether this answer is for the payment that was asked about. Every use of an answer checks it first, so an

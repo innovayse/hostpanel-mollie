@@ -155,6 +155,15 @@ internal sealed class MollieApiClient : IMollieApi
 
     /// <inheritdoc/>
     /// <exception cref="MollieApiException">Mollie refused the call or could not be reached.</exception>
+    public async Task<MollieRefund> GetRefundAsync(string paymentId, string refundId, CancellationToken ct)
+    {
+        var text = await SendAsync(
+            HttpMethod.Get, MollieEndpoints.Refund(paymentId, refundId), "get refund", null, null, ct);
+        return Read<MollieRefundWire>(text, "get refund").ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="MollieApiException">Mollie refused the call or could not be reached.</exception>
     public async Task<string?> CreateCustomerAsync(
         string clientReference, string? email, string? name, string idempotencyKey, CancellationToken ct)
     {

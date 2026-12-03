@@ -29,6 +29,25 @@ public class MollieGetStatusTests
         Assert.Equal("paid", status.RawStatus);
     }
 
+    /// <summary>A payment Mollie says was charged back for all of it is reversed, and carries no transaction.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_ReportsAFullyChargedBackPaymentAsReversed()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            MollieSamples.PaymentPath,
+            HttpStatusCode.OK,
+            MollieSamples.Payment("paid", chargedBack: "10.50"));
+
+        var status = await harness.Gateway.GetStatusAsync(MollieSamples.PaymentId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Reversed, status.State);
+        Assert.Null(status.TransactionId);
+        Assert.Equal("chargeback", status.RawStatus);
+    }
+
     /// <summary>A payment in a currency without decimals is reported in whole units.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

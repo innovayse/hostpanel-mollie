@@ -203,7 +203,49 @@ public sealed class MollieStoredChargesTests
         Assert.DoesNotContain(MollieSamples.Detail, ex.ToString(), StringComparison.Ordinal);
     }
 
-    /// <summary>A charge in another currency than the plugin's, or with bad arguments, is refused before any
+    /// <summary>A charge in another currency than the default one is made in that currency.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ChargeAsync_InAnotherMollieCurrency_ChargesInThatCurrency()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get, MollieSamples.MandatePath, HttpStatusCode.OK, MollieSamples.CardMandate());
+        harness.Handler.Reply(
+            HttpMethod.Post,
+            MollieSamples.PaymentsPath,
+            HttpStatusCode.Created,
+            MollieSamples.Payment("paid", currency: "USD", sequenceType: "recurring", chargeKey: AttemptKey));
+
+        var result = await harness.Gateway.ChargeAsync(Instruction with { Currency = "840" }, CancellationToken.None);
+
+        var sent = Assert.Single(harness.Handler.Requests, r => r.Method == HttpMethod.Post);
+        Assert.Contains("\"currency\":\"USD\"", sent.Body, StringComparison.Ordinal);
+        Assert.Equal(StoredChargeOutcome.Succeeded, result.Outcome);
+        Assert.Equal("840", result.Currency);
+    }
+
+    /// <summary>A charge taken back by the payer is not a success.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task FindChargeAsync_AChargedBackCharge_IsDeclined()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            MollieSamples.CustomerPaymentsPath,
+            HttpStatusCode.OK,
+            MollieSamples.PaymentList(
+                null, MollieSamples.Payment("paid", chargeKey: AttemptKey, chargedBack: "10.50")));
+
+        var lookup = await harness.Gateway.FindChargeAsync(
+            MollieSamples.CustomerId, AttemptKey, CancellationToken.None);
+
+        Assert.True(lookup.Found);
+        Assert.Equal(StoredChargeOutcome.Declined, lookup.Outcome);
+    }
+
+    /// <summary>A charge in a currency Mollie does not settle in, or with bad arguments, is refused before any
     /// call.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -212,7 +254,7 @@ public sealed class MollieStoredChargesTests
         var harness = new GatewayHarness();
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => harness.Gateway.ChargeAsync(Instruction with { Currency = "840" }, CancellationToken.None));
+            () => harness.Gateway.ChargeAsync(Instruction with { Currency = "051" }, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(
             () => harness.Gateway.ChargeAsync(Instruction with { IdempotencyKey = " " }, CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(

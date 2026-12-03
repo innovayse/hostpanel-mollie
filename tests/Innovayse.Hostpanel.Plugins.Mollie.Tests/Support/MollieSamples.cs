@@ -64,6 +64,11 @@ internal static class MollieSamples
     /// <param name="customerId">The customer id, or <see langword="null"/> to leave it out.</param>
     /// <param name="mandateId">The mandate id, or <see langword="null"/> to leave it out.</param>
     /// <param name="chargeKey">The idempotency key kept in the metadata, or <see langword="null"/> for none.</param>
+    /// <param name="chargedBack">
+    /// The amount charged back as decimal text; <see langword="null"/> leaves the member out, as Mollie does while the
+    /// total is zero.
+    /// </param>
+    /// <param name="chargedBackCurrency">The alphabetic currency code of the amount charged back.</param>
     /// <returns>The JSON.</returns>
     public static string Payment(
         string status,
@@ -76,7 +81,9 @@ internal static class MollieSamples
         string? sequenceType = null,
         string? customerId = null,
         string? mandateId = null,
-        string? chargeKey = null)
+        string? chargeKey = null,
+        string? chargedBack = null,
+        string chargedBackCurrency = "EUR")
     {
         var links = checkoutUrl is null
             ? "{}"
@@ -94,6 +101,7 @@ internal static class MollieSamples
         };
         AddIfPresent(members, amount);
         AddIfPresent(members, left);
+        AddIfPresent(members, Money("amountChargedBack", chargedBack, chargedBackCurrency));
         AddText(members, "sequenceType", sequenceType);
         AddText(members, "customerId", customerId);
         AddText(members, "mandateId", mandateId);

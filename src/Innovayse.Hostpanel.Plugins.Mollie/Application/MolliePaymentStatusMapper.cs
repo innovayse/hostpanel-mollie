@@ -9,6 +9,10 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Application;
 /// <summary>Turns a Mollie payment into the status the host understands.</summary>
 internal static class MolliePaymentStatusMapper
 {
+    /// <summary>The raw status reported with a reversed payment: Mollie keeps the status <c>paid</c> after a
+    /// chargeback, so the reason is the one word that tells it apart.</summary>
+    private const string ChargebackWord = "chargeback";
+
     /// <summary>
     /// Maps a payment. A payment is paid only when Mollie says <c>paid</c> and the answer checks out: it is the payment
     /// that was asked for, in a currency this plugin knows, with an amount that reads exactly. Otherwise it is pending,
@@ -57,6 +61,47 @@ internal static class MolliePaymentStatusMapper
             return new GatewayPaymentStatus(GatewayPaymentState.Pending, null, payment.Status);
         }
 
+        return payment.ChargedBackValue is null
+            ? new GatewayPaymentStatus(
+                GatewayPaymentState.Paid, payment.Id, payment.Status, amountMinor, currency.Numeric)
+            : MapChargedBack(payment, requestedId, currency, amountMinor.Value, logger);
+    }
+
+    /// <summary>
+    /// Maps a paid payment that Mollie says has been charged back. The whole payment taken back is
+    /// <see cref="GatewayPaymentState.Reversed"/>, so the host reopens the invoice. A part taken back leaves the
+    /// payment paid, because the state has no partial form and reversing the whole payment would be wrong. An amount
+    /// that cannot be read, or is in another currency than the payment, is pending, which credits nothing.
+    /// </summary>
+    /// <param name="payment">The payment as Mollie reports it, with an amount charged back.</param>
+    /// <param name="requestedId">The payment id the host asked about.</param>
+    /// <param name="currency">The currency of the payment.</param>
+    /// <param name="amountMinor">The amount of the payment, in minor units.</param>
+    /// <param name="logger">Logger for the warnings.</param>
+    /// <returns>Reversed, paid or pending as described.</returns>
+    private static GatewayPaymentStatus MapChargedBack(
+        MolliePayment payment, string requestedId, MollieCurrency currency, long amountMinor, ILogger logger)
+    {
+        var sameCurrency = string.Equals(
+            payment.ChargedBackCurrencyCode, currency.Alpha, StringComparison.OrdinalIgnoreCase);
+        var chargedBackMinor = sameCurrency ? MollieCurrencies.ToMinor(payment.ChargedBackValue, currency) : null;
+        if (chargedBackMinor is null)
+        {
+            logger.LogWarning(
+                "Mollie payment {PaymentId} reports an amount charged back that cannot be read, so it is reported "
+                + "as pending",
+                requestedId);
+            return new GatewayPaymentStatus(GatewayPaymentState.Pending, null, payment.Status);
+        }
+
+        if (chargedBackMinor >= amountMinor)
+        {
+            return new GatewayPaymentStatus(GatewayPaymentState.Reversed, null, ChargebackWord);
+        }
+
+        logger.LogWarning(
+            "Mollie payment {PaymentId} is partly charged back, which the host has no state for, so it stays paid",
+            requestedId);
         return new GatewayPaymentStatus(
             GatewayPaymentState.Paid, payment.Id, payment.Status, amountMinor, currency.Numeric);
     }

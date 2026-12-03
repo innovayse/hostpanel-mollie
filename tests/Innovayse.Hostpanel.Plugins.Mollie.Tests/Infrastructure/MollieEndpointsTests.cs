@@ -21,6 +21,14 @@ public sealed class MollieEndpointsTests
         Assert.Equal("/v2/payments/tr_1/refunds?limit=250", MollieEndpoints.RefundList("tr_1"));
     }
 
+    /// <summary>The path of one refund hangs off the payment, with both ids escaped.</summary>
+    [Fact]
+    public void Refund_HangsOffThePaymentWithBothIdsEscaped()
+    {
+        Assert.Equal("/v2/payments/tr_1/refunds/re_1", MollieEndpoints.Refund("tr_1", "re_1"));
+        Assert.Equal("/v2/payments/a%2Fb/refunds/c%2Fd", MollieEndpoints.Refund("a/b", "c/d"));
+    }
+
     /// <summary>The mandate paths hang off the customer, with the ids escaped.</summary>
     [Fact]
     public void Mandates_HangOffTheCustomer()

@@ -198,6 +198,9 @@ internal sealed class MollieStoredCharges
         {
             GatewayPaymentState.Paid => StoredChargeOutcome.Succeeded,
             GatewayPaymentState.Declined => StoredChargeOutcome.Declined,
+
+            // A charge taken back by the payer holds no money, so it is not a success the host may rely on.
+            GatewayPaymentState.Reversed => StoredChargeOutcome.Declined,
             GatewayPaymentState.Pending => StoredChargeOutcome.Pending,
             _ => throw new ArgumentOutOfRangeException(nameof(status), status.State, "Unknown payment state."),
         };
