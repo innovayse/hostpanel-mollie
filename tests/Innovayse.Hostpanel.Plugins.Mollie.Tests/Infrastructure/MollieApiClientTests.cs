@@ -56,9 +56,10 @@ public class MollieApiClientTests
         Assert.Equal("3.00", payment.ChargedBackValue);
         Assert.Equal("EUR", payment.ChargedBackCurrencyCode);
 
-        handler.Reply(
+        var plainHandler = new FakeHttpMessageHandler();
+        plainHandler.Reply(
             HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("paid"));
-        var plain = await CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None);
+        var plain = await CreateClient(plainHandler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None);
 
         Assert.Null(plain.ChargedBackValue);
     }
