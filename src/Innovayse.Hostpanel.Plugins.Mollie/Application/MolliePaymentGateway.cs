@@ -275,7 +275,11 @@ public sealed class MolliePaymentGateway
     /// </remarks>
     public async Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        return (await RefundCoreAsync(gatewayOrderId, amountMinor, null, null, ct)).Id;
+        var refund = await RefundCoreAsync(gatewayOrderId, amountMinor, null, null, ct);
+
+        // The core only returns a refund that has an id.
+        return refund.Id ?? throw new MollieApiException(
+            "create refund", MollieApiException.TransportFailure, null);
     }
 
     /// <inheritdoc/>
