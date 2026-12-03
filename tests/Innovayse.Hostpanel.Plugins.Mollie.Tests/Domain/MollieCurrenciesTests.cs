@@ -122,4 +122,18 @@ public class MollieCurrenciesTests
         Assert.Null(MollieCurrencies.FromAlpha("AMD"));
         Assert.Null(MollieCurrencies.FromAlpha(null));
     }
+
+    /// <summary>A currency is found by its numeric code, and a code Mollie does not settle in finds nothing.</summary>
+    /// <param name="numeric">The numeric code.</param>
+    /// <param name="alpha">The alphabetic code expected, or <see langword="null"/> for none.</param>
+    [Theory]
+    [InlineData("978", "EUR")]
+    [InlineData("392", "JPY")]
+    [InlineData("051", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void FromNumeric_FindsOnlyAMollieCurrency(string? numeric, string? alpha)
+    {
+        Assert.Equal(alpha, MollieCurrencies.FromNumeric(numeric)?.Alpha);
+    }
 }

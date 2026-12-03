@@ -48,6 +48,14 @@ internal static class MollieCurrencies
         return Supported.FirstOrDefault(c => string.Equals(c.Alpha, alpha, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Finds a currency by its ISO 4217 numeric code, the form the host uses.</summary>
+    /// <param name="numeric">The code, for example <c>978</c>; may be <see langword="null"/>.</param>
+    /// <returns>The currency, or <see langword="null"/> when Mollie does not settle in it.</returns>
+    public static MollieCurrency? FromNumeric(string? numeric)
+    {
+        return Supported.FirstOrDefault(c => string.Equals(c.Numeric, numeric, StringComparison.Ordinal));
+    }
+
     /// <summary>Writes an amount in minor units as the decimal text Mollie expects.</summary>
     /// <param name="amountMinor">The amount in the host's minor units; positive.</param>
     /// <param name="currency">The currency the amount is in.</param>

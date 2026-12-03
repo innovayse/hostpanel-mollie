@@ -14,6 +14,7 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Infrastructure.Dtos;
 /// <param name="SequenceType">The sequence type: <c>oneoff</c>, <c>first</c> or <c>recurring</c>.</param>
 /// <param name="CustomerId">The customer the payment belongs to.</param>
 /// <param name="MandateId">The mandate the payment created or charged.</param>
+/// <param name="AmountChargedBack">The total charged back; absent while it is zero.</param>
 /// <param name="Metadata">
 /// The free-form metadata of the payment. It is any JSON value, so it is kept as it came and only the one member this
 /// plugin writes is read from it.
@@ -28,7 +29,8 @@ internal sealed record MolliePaymentWire(
     [property: JsonPropertyName("sequenceType")] string? SequenceType = null,
     [property: JsonPropertyName("customerId")] string? CustomerId = null,
     [property: JsonPropertyName("mandateId")] string? MandateId = null,
-    [property: JsonPropertyName("metadata")] JsonElement? Metadata = null)
+    [property: JsonPropertyName("metadata")] JsonElement? Metadata = null,
+    [property: JsonPropertyName("amountChargedBack")] MollieAmountWire? AmountChargedBack = null)
 {
     /// <summary>Converts the wire payment into the plugin's own payment.</summary>
     /// <returns>The payment.</returns>
@@ -46,7 +48,9 @@ internal sealed record MolliePaymentWire(
             SequenceType,
             CustomerId,
             MandateId,
-            ReadChargeKey());
+            ReadChargeKey(),
+            AmountChargedBack?.Value,
+            AmountChargedBack?.Currency);
     }
 
     /// <summary>Reads the idempotency key of a stored charge from the metadata.</summary>

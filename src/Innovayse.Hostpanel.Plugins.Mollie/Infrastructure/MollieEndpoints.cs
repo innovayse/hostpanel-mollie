@@ -34,6 +34,15 @@ internal static class MollieEndpoints
         return $"{Payment(paymentId)}/refunds";
     }
 
+    /// <summary>Gets the path of one refund of a payment.</summary>
+    /// <param name="paymentId">The Mollie payment id; escaped so it can never change the path.</param>
+    /// <param name="refundId">The Mollie refund id; escaped so it can never change the path.</param>
+    /// <returns>The path.</returns>
+    public static string Refund(string paymentId, string refundId)
+    {
+        return $"{Refunds(paymentId)}/{Uri.EscapeDataString(refundId)}";
+    }
+
     /// <summary>Gets the path and query that list the refunds of one payment.</summary>
     /// <param name="paymentId">The Mollie payment id; escaped so it can never change the path.</param>
     /// <returns>The path with the page size.</returns>

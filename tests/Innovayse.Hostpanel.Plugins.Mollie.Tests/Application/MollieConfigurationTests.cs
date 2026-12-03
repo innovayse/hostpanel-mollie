@@ -157,15 +157,29 @@ public class MollieConfigurationTests
         Assert.Throws<InvalidOperationException>(() => harness.Gateway.CurrencyCode);
     }
 
-    /// <summary>The plugin charges only in its own currency; an invoice in another one is not offered Mollie.</summary>
+    /// <summary>Every currency Mollie settles in is accepted whatever the default is, and one it does not settle in
+    /// is not.</summary>
     [Fact]
-    public void AcceptsCurrency_IsTrueOnlyForTheConfiguredCurrency()
+    public void AcceptsCurrency_IsTrueForEveryMollieCurrencyAndFalseForOthers()
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { [MollieConfigKeys.Currency] = "GBP" });
         IPaymentPlugin plugin = harness.Gateway;
 
         Assert.True(plugin.AcceptsCurrency("826"));
-        Assert.False(plugin.AcceptsCurrency("978"));
+        Assert.True(plugin.AcceptsCurrency("978"));
+        Assert.True(plugin.AcceptsCurrency("392"));
+        Assert.False(plugin.AcceptsCurrency("051"));
+        Assert.False(plugin.AcceptsCurrency(string.Empty));
+    }
+
+    /// <summary>The currency question never throws, so the host can list the gateway before it is configured.</summary>
+    [Fact]
+    public void AcceptsCurrency_WithNoCurrencySetting_DoesNotThrow()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { [MollieConfigKeys.Currency] = null });
+        IPaymentPlugin plugin = harness.Gateway;
+
+        Assert.True(plugin.AcceptsCurrency("978"));
     }
 
     /// <summary>A currency Mollie does not settle in is refused when the plugin is used.</summary>

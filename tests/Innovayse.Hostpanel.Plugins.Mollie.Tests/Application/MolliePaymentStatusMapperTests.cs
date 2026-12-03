@@ -48,6 +48,61 @@ public sealed class MolliePaymentStatusMapperTests
         Assert.Equal("978", status.Currency);
     }
 
+    /// <summary>Builds a paid payment with an amount charged back.</summary>
+    /// <param name="value">The amount charged back as decimal text.</param>
+    /// <param name="currency">The currency of that amount.</param>
+    /// <returns>The payment.</returns>
+    private static MolliePayment ChargedBack(string value, string currency = "EUR")
+    {
+        return Payment("paid") with { ChargedBackValue = value, ChargedBackCurrencyCode = currency };
+    }
+
+    /// <summary>A payment charged back for all of it is reversed, so the host reopens the invoice.</summary>
+    [Fact]
+    public void Map_FullyChargedBackPayment_IsReversed()
+    {
+        var status = Map(ChargedBack("10.50"));
+
+        Assert.Equal(GatewayPaymentState.Reversed, status.State);
+        Assert.Null(status.TransactionId);
+        Assert.Equal("chargeback", status.RawStatus);
+    }
+
+    /// <summary>A payment charged back for a part stays paid, because the state has no partial form.</summary>
+    [Fact]
+    public void Map_PartlyChargedBackPayment_StaysPaid()
+    {
+        var status = Map(ChargedBack("2.00"));
+
+        Assert.Equal(GatewayPaymentState.Paid, status.State);
+        Assert.Equal(1050, status.AmountMinor);
+    }
+
+    /// <summary>An amount charged back that cannot be read, or is in another currency, credits nothing.</summary>
+    /// <param name="value">The amount charged back.</param>
+    /// <param name="currency">Its currency.</param>
+    [Theory]
+    [InlineData("10.505", "EUR")]
+    [InlineData("abc", "EUR")]
+    [InlineData("0.00", "EUR")]
+    [InlineData("10.50", "USD")]
+    public void Map_ChargedBackAmountThatDoesNotReadOrMatch_IsPending(string value, string currency)
+    {
+        var status = Map(ChargedBack(value, currency));
+
+        Assert.Equal(GatewayPaymentState.Pending, status.State);
+        Assert.Null(status.TransactionId);
+    }
+
+    /// <summary>A payment that is not paid is not reversed whatever its charged back amount says.</summary>
+    [Fact]
+    public void Map_ChargedBackAmountOnAnUnpaidPayment_IsNotReversed()
+    {
+        var status = Map(Payment("open") with { ChargedBackValue = "10.50", ChargedBackCurrencyCode = "EUR" });
+
+        Assert.Equal(GatewayPaymentState.Pending, status.State);
+    }
+
     /// <summary>A paid payment whose id, currency or amount does not check out credits nothing.</summary>
     /// <param name="id">The id of the answer.</param>
     /// <param name="currency">The currency of the answer.</param>

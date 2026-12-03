@@ -78,6 +78,13 @@ internal interface IMollieApi
     /// <returns>The first page of refunds, which says whether more exist.</returns>
     Task<MollieRefundPage> ListRefundsAsync(string paymentId, CancellationToken ct);
 
+    /// <summary>Reads one refund of a payment.</summary>
+    /// <param name="paymentId">The Mollie payment id.</param>
+    /// <param name="refundId">The Mollie refund id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The refund.</returns>
+    Task<MollieRefund> GetRefundAsync(string paymentId, string refundId, CancellationToken ct);
+
     /// <summary>Creates the customer of a client.</summary>
     /// <param name="clientReference">The host's stable reference for the client.</param>
     /// <param name="email">The client's e-mail address, or <see langword="null"/>.</param>

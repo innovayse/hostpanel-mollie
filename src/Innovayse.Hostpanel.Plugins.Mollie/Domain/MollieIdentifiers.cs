@@ -18,6 +18,9 @@ internal static class MollieIdentifiers
     /// <summary>The prefix of a mandate id.</summary>
     private const string MandatePrefix = "mdt_";
 
+    /// <summary>The prefix of a refund id.</summary>
+    private const string RefundPrefix = "re_";
+
     /// <summary>The longest id accepted, which is far above what Mollie writes.</summary>
     private const int MaxLength = 64;
 
@@ -43,6 +46,14 @@ internal static class MollieIdentifiers
     public static bool IsPaymentId([NotNullWhen(true)] string? id)
     {
         return IsId(id, PaymentPrefix);
+    }
+
+    /// <summary>Tells whether a text is a Mollie refund id.</summary>
+    /// <param name="id">The text; may be <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> for <c>re_</c> followed by letters and digits.</returns>
+    public static bool IsRefundId([NotNullWhen(true)] string? id)
+    {
+        return IsId(id, RefundPrefix);
     }
 
     /// <summary>Tells whether a text is a prefix followed by at least one letter or digit and nothing else.</summary>

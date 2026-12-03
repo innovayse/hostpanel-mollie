@@ -21,7 +21,9 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Application;
 /// <summary>
 /// Mollie payment gateway plugin. A payment is a Mollie payment the payer completes on Mollie's own checkout page; the
 /// plugin reads its state when the host asks for the status, cancels it while it is unsettled, and refunds it on
-/// request. It keeps payment methods as Mollie customers and mandates, so the host can charge a saved method without
+/// request; a refund Mollie finishes later is reported as pending and read again until it is done. A payment is
+/// charged in the currency of its invoice, whichever of the currencies Mollie settles in that is. It keeps payment
+/// methods as Mollie customers and mandates, so the host can charge a saved method without
 /// the payer present, and it implements <see cref="IPluginStatus"/> so the admin's Test Connection makes a real
 /// authenticated call. Settlement is the host reading <see cref="GetStatusAsync(string, CancellationToken)"/>, which
 /// always asks Mollie for its own state. A payment is also told to notify the webhook the plugin declares, which only
@@ -29,7 +31,12 @@ namespace Innovayse.Hostpanel.Plugins.Mollie.Application;
 /// Integrations page through the <c>integration:mollie:*</c> settings.
 /// </summary>
 public sealed class MolliePaymentGateway
-    : PaymentGatewayBase, IPaymentCancelPlugin, IStoredCredentialPlugin, IPluginStatus, IPluginEndpoints
+    : PaymentGatewayBase,
+        IPaymentCancelPlugin,
+        IPaymentRefundStatePlugin,
+        IStoredCredentialPlugin,
+        IPluginStatus,
+        IPluginEndpoints
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "mollie";
@@ -97,6 +104,17 @@ public sealed class MolliePaymentGateway
 
     /// <inheritdoc/>
     /// <remarks>
+    /// Every currency Mollie settles in is accepted, because the payment is created in the currency of the invoice. The
+    /// <c>currency</c> setting is only the default that <see cref="CurrencyCode"/> reports. Never throws, so the host
+    /// can ask whatever is saved.
+    /// </remarks>
+    public bool AcceptsCurrency(string currencyNumeric)
+    {
+        return MollieCurrencies.FromNumeric(currencyNumeric) is not null;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// A payment the host asks to save the method of is the first of a series of its customer, which makes Mollie
     /// create the mandate; the method is then reported by <see cref="GetStatusAsync(string, CancellationToken)"/> once
     /// the payment is paid. The payer's e-mail address goes in as the billing e-mail.
@@ -110,7 +128,7 @@ public sealed class MolliePaymentGateway
         var customerId = instruction.SavePaymentMethod && MollieIdentifiers.IsCustomerId(instruction.CustomerRef)
             ? instruction.CustomerRef
             : null;
-        var currency = ConfiguredCurrency();
+        var currency = CurrencyOf(instruction.Currency);
         var key = MollieRequestIds.ForPayment(
             instruction.OrderNumber, instruction.AmountMinor, currency.Alpha, instruction.ReturnUrl, customerId);
         var payment = await CreateClient().CreatePaymentAsync(instruction, currency, customerId, key, ct);
@@ -257,7 +275,7 @@ public sealed class MolliePaymentGateway
     /// </remarks>
     public async Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        return await RefundCoreAsync(gatewayOrderId, amountMinor, null, ct);
+        return (await RefundCoreAsync(gatewayOrderId, amountMinor, null, null, ct)).Id;
     }
 
     /// <inheritdoc/>
@@ -269,11 +287,62 @@ public sealed class MolliePaymentGateway
     /// </remarks>
     public async Task<string> RefundAsync(RefundInstruction instruction, CancellationToken ct)
     {
+        return (await StartRefundAsync(instruction, ct)).GatewayReference;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The same refund as <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>, answered with where it
+    /// stands: <c>refunded</c> is completed, while <c>queued</c>, <c>pending</c> and <c>processing</c> are pending, so
+    /// the host keeps the amount reserved and asks <see cref="GetRefundStateAsync"/> again. A refund that is not
+    /// accepted is raised, never reported as done.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The refund id is blank or the currency is not a Mollie one.</exception>
+    public async Task<PaymentRefundResult> StartRefundAsync(RefundInstruction instruction, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(instruction);
 
         // A blank id would protect nothing and match every refund that carries no id, so it is refused before any call.
         ArgumentException.ThrowIfNullOrWhiteSpace(instruction.RefundId);
-        return await RefundCoreAsync(instruction.GatewayOrderId, instruction.AmountMinor, instruction.RefundId, ct);
+        var refund = await RefundCoreAsync(
+            instruction.GatewayOrderId, instruction.AmountMinor, instruction.RefundId, instruction.Currency, ct);
+        return StateOf(refund) ?? throw new MollieApiException(
+            "create refund", MollieApiException.TransportFailure, MollieRefundStatus.Unknown.ToString());
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Reads the refund the reference names and changes nothing. A status this plugin does not know is raised, since
+    /// the state is then not known, and the host asks again.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The reference is not a Mollie refund id.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The answer is for another refund, or has a status that is not known.
+    /// </exception>
+    /// <exception cref="MollieApiException">Mollie refused the call or could not be reached.</exception>
+    public async Task<PaymentRefundResult> GetRefundStateAsync(
+        RefundInstruction instruction, string gatewayReference, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(instruction);
+        ArgumentException.ThrowIfNullOrWhiteSpace(instruction.GatewayOrderId);
+        if (!MollieIdentifiers.IsRefundId(gatewayReference))
+        {
+            throw new ArgumentException("The reference is not a Mollie refund id.", nameof(gatewayReference));
+        }
+
+        var refund = await CreateClient().GetRefundAsync(instruction.GatewayOrderId, gatewayReference, ct);
+        if (!string.Equals(refund.Id, gatewayReference, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Mollie: the answer is not for the refund that was asked for.");
+        }
+
+        return MollieWire.Parse(refund.Status, MollieRefundStatus.Unknown) switch
+        {
+            MollieRefundStatus.Failed or MollieRefundStatus.Canceled => PaymentRefundResult.Failed(gatewayReference),
+            MollieRefundStatus.Unknown => throw new InvalidOperationException(
+                "Mollie: the refund has a status this plugin does not know, so its state is not known."),
+            _ => StateOf(refund)!,
+        };
     }
 
     /// <inheritdoc/>
@@ -338,19 +407,16 @@ public sealed class MolliePaymentGateway
     /// A card charge is settled at once, while a direct debit or a PayPal charge may stay pending for days, so a charge
     /// Mollie has accepted but not settled is <see cref="StoredChargeOutcome.Pending"/> and the host resolves it
     /// through
-    /// <see cref="FindChargeAsync(string, string, CancellationToken)"/>. The charge is only ever in the currency the
-    /// plugin is set to charge in.
+    /// <see cref="FindChargeAsync(string, string, CancellationToken)"/>. The charge is in the currency the host names,
+    /// whichever of the currencies Mollie settles in that is.
     /// </remarks>
-    /// <exception cref="ArgumentException">The currency of the charge is not the one the plugin charges in.</exception>
+    /// <exception cref="ArgumentException">Mollie does not settle in the currency of the charge.</exception>
     public async Task<StoredChargeResult> ChargeAsync(StoredChargeInstruction instruction, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(instruction);
-        var currency = ConfiguredCurrency();
-        if (!string.Equals(instruction.Currency, currency.Numeric, StringComparison.Ordinal))
-        {
-            throw new ArgumentException(
-                "The charge is not in the currency this plugin is set to charge in.", nameof(instruction));
-        }
+        var currency = MollieCurrencies.FromNumeric(instruction.Currency)
+            ?? throw new ArgumentException(
+                "Mollie does not settle in the currency of the charge.", nameof(instruction));
 
         return await new MollieStoredCharges(CreateClient(), _logger).ChargeAsync(instruction, currency, ct);
     }
@@ -438,20 +504,24 @@ public sealed class MolliePaymentGateway
     /// <param name="amountMinor">The amount in minor units.</param>
     /// <param name="hostRefundId">The host's stable refund id, or <see langword="null"/> when the caller has
     /// none.</param>
+    /// <param name="currencyNumeric">
+    /// The ISO 4217 numeric code of the currency the host says the payment was charged in, or <see langword="null"/>
+    /// from an older host.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The Mollie refund id; the same one on a repeat under the same host refund id.</returns>
+    /// <returns>The accepted Mollie refund; the same one on a repeat under the same host refund id.</returns>
     /// <exception cref="ArgumentException"><paramref name="gatewayOrderId"/> is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="amountMinor"/> is not above zero.</exception>
     /// <exception cref="InvalidOperationException">
     /// The answer is for another payment, the payment is not paid, is in a currency this plugin does not settle in,
     /// does not say how much of it can still be refunded, would be refunded for more than that, or has more refunds
-    /// than one page lists.
+    /// than one page lists, or is in another currency than the host says.
     /// </exception>
     /// <exception cref="MollieApiException">
     /// Mollie refused the refund or could not be reached, or the refund did not happen.
     /// </exception>
-    private async Task<string> RefundCoreAsync(
-        string gatewayOrderId, long amountMinor, string? hostRefundId, CancellationToken ct)
+    private async Task<MollieRefund> RefundCoreAsync(
+        string gatewayOrderId, long amountMinor, string? hostRefundId, string? currencyNumeric, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
         if (amountMinor <= 0)
@@ -477,6 +547,14 @@ public sealed class MolliePaymentGateway
             ?? throw new InvalidOperationException(
                 "Mollie: the payment is in a currency this plugin does not settle in, so it cannot be refunded.");
 
+        // The amounts of the host are in the currency it says; refunding them in another currency would move the
+        // wrong sum.
+        if (currencyNumeric is not null && !string.Equals(currencyNumeric, currency.Numeric, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Mollie: the payment is not in the currency the refund is in, so it cannot be refunded.");
+        }
+
         if (hostRefundId is not null)
         {
             var earlier = await FindEarlierRefundAsync(client, gatewayOrderId, hostRefundId, ct);
@@ -499,7 +577,29 @@ public sealed class MolliePaymentGateway
             throw new MollieApiException("create refund", MollieApiException.TransportFailure, status.ToString());
         }
 
-        return refund.Id;
+        return refund;
+    }
+
+    /// <summary>Tells where an accepted refund stands, in the host's words.</summary>
+    /// <param name="refund">The refund Mollie answered.</param>
+    /// <returns>
+    /// Completed for a refund that is paid out, pending for one Mollie still works on, or <see langword="null"/> for
+    /// any other status, including one without an id.
+    /// </returns>
+    private static PaymentRefundResult? StateOf(MollieRefund refund)
+    {
+        if (string.IsNullOrEmpty(refund.Id))
+        {
+            return null;
+        }
+
+        return MollieWire.Parse(refund.Status, MollieRefundStatus.Unknown) switch
+        {
+            MollieRefundStatus.Refunded => PaymentRefundResult.Completed(refund.Id),
+            MollieRefundStatus.Queued or MollieRefundStatus.Pending or MollieRefundStatus.Processing
+                => PaymentRefundResult.Pending(refund.Id),
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -534,11 +634,11 @@ public sealed class MolliePaymentGateway
     /// <param name="paymentId">The Mollie payment id.</param>
     /// <param name="hostRefundId">The host's refund id.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The id of the earlier refund, or <see langword="null"/> when none was made.</returns>
+    /// <returns>The earlier refund, or <see langword="null"/> when none was made.</returns>
     /// <exception cref="InvalidOperationException">
     /// The id is not on the first page and more pages exist, so a retry cannot be told from a new refund.
     /// </exception>
-    private static async Task<string?> FindEarlierRefundAsync(
+    private static async Task<MollieRefund?> FindEarlierRefundAsync(
         IMollieApi client, string paymentId, string hostRefundId, CancellationToken ct)
     {
         var page = await client.ListRefundsAsync(paymentId, ct);
@@ -546,7 +646,7 @@ public sealed class MolliePaymentGateway
             r => r.HostRefundId == hostRefundId && IsAccepted(MollieWire.Parse(r.Status, MollieRefundStatus.Unknown)));
         if (earlier?.Id is not null)
         {
-            return earlier.Id;
+            return earlier;
         }
 
         // Failing closed: refunding again could pay the payer twice.
@@ -683,6 +783,24 @@ public sealed class MolliePaymentGateway
             _ => throw new InvalidOperationException(
                 $"Mollie: the 'mode' setting must be '{TestModeName}' or '{LiveModeName}'."),
         };
+    }
+
+    /// <summary>Resolves the currency a payment is charged in.</summary>
+    /// <param name="numeric">
+    /// The ISO 4217 numeric code the host names, or <see langword="null"/> from an older host.
+    /// </param>
+    /// <returns>The named currency, or the default of the <c>currency</c> setting when none is named.</returns>
+    /// <exception cref="ArgumentException">Mollie does not settle in the named currency.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// None is named and the default is not set or not understood.
+    /// </exception>
+    private MollieCurrency CurrencyOf(string? numeric)
+    {
+        return numeric is null
+            ? ConfiguredCurrency()
+            : MollieCurrencies.FromNumeric(numeric)
+                ?? throw new ArgumentException(
+                    "Mollie does not settle in the currency of the payment.", nameof(numeric));
     }
 
     /// <summary>

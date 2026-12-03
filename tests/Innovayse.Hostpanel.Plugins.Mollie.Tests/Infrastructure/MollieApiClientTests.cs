@@ -41,6 +41,48 @@ public class MollieApiClientTests
         Assert.Contains("application/json", request.Headers["Accept"], StringComparison.Ordinal);
     }
 
+    /// <summary>The amount charged back is read when Mollie names it and is absent otherwise.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetPaymentAsync_ReadsTheAmountChargedBack()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK,
+            MollieSamples.Payment("paid", chargedBack: "3.00"));
+
+        var payment = await CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None);
+
+        Assert.Equal("3.00", payment.ChargedBackValue);
+        Assert.Equal("EUR", payment.ChargedBackCurrencyCode);
+
+        handler.Reply(
+            HttpMethod.Get, MollieSamples.PaymentPath, HttpStatusCode.OK, MollieSamples.Payment("paid"));
+        var plain = await CreateClient(handler).GetPaymentAsync(MollieSamples.PaymentId, CancellationToken.None);
+
+        Assert.Null(plain.ChargedBackValue);
+    }
+
+    /// <summary>One refund is read from the path of the payment and the refund.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetRefundAsync_ReadsOneRefund()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get,
+            MollieSamples.RefundsPath + "/" + MollieSamples.RefundId,
+            HttpStatusCode.OK,
+            MollieSamples.Refund("processing", "host-1"));
+
+        var refund = await CreateClient(handler).GetRefundAsync(
+            MollieSamples.PaymentId, MollieSamples.RefundId, CancellationToken.None);
+
+        Assert.Equal(MollieSamples.RefundId, refund.Id);
+        Assert.Equal("processing", refund.Status);
+        Assert.Equal("host-1", refund.HostRefundId);
+    }
+
     /// <summary>A payment answer is read into the plugin's own payment, with the checkout link and the
     /// amount.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>

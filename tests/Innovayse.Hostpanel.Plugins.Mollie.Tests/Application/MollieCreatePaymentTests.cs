@@ -47,6 +47,52 @@ public class MollieCreatePaymentTests
         Assert.DoesNotContain("webhookUrl", body, StringComparison.Ordinal);
     }
 
+    /// <summary>The currency the host names wins over the default of the setting, so an invoice is charged in its
+    /// own currency.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_ChargesInTheCurrencyOfTheInvoice()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
+
+        await harness.Gateway.CreatePaymentAsync(Instruction with { Currency = "392" }, CancellationToken.None);
+
+        var body = Assert.Single(harness.Handler.Requests).Body;
+        Assert.Contains("\"currency\":\"JPY\"", body, StringComparison.Ordinal);
+        Assert.Contains("\"value\":\"1050\"", body, StringComparison.Ordinal);
+    }
+
+    /// <summary>Two invoices that differ only in currency are two payments, so the idempotency key differs.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_AnotherCurrencyIsAnotherIdempotencyKey()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Post, MollieSamples.PaymentsPath, HttpStatusCode.Created, MollieSamples.Payment("open"));
+
+        await harness.Gateway.CreatePaymentAsync(Instruction with { Currency = "978" }, CancellationToken.None);
+        await harness.Gateway.CreatePaymentAsync(Instruction with { Currency = "840" }, CancellationToken.None);
+
+        var keys = harness.Handler.Requests.Select(r => r.Headers["Idempotency-Key"]).Distinct().ToList();
+        Assert.Equal(2, keys.Count);
+    }
+
+    /// <summary>A currency Mollie does not settle in is refused before any call.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_CurrencyMollieDoesNotSettleIn_IsRefusedBeforeACall()
+    {
+        var harness = new GatewayHarness();
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => harness.Gateway.CreatePaymentAsync(Instruction with { Currency = "051" }, CancellationToken.None));
+
+        Assert.Empty(harness.Handler.Requests);
+    }
+
     /// <summary>A retry of the same request repeats the idempotency key, and a changed amount does not.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]

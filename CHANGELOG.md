@@ -4,11 +4,31 @@ All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0]
 
 ### Added
 
+- More than one currency (innovayse/hostpanel-sdk#95, `PaymentInstruction.Currency` of SDK 3.19.0). The plugin now
+  answers `AcceptsCurrency` for every currency Mollie settles in, creates each payment in the currency of its invoice,
+  and charges a saved method in the currency of the charge. The `currency` setting is only the default that
+  `CurrencyCode` reports and that a payment naming none (an older host) is created in; it is shown as "Default
+  currency". A refund checks `RefundInstruction.Currency` against the currency of the payment and refuses a
+  difference before anything is sent.
+- Chargebacks. A paid payment Mollie says was charged back for all of its amount (`amountChargedBack`) is reported as
+  `GatewayPaymentState.Reversed`, so the host reverses the payment and reopens the invoice. A part charged back leaves
+  the payment paid, because the state has no partial form, and logs a warning. An amount charged back that cannot be
+  read, or is in another currency, is pending and credits nothing. A stored charge that was charged back is declined.
+- Refunds that finish later, through `IPaymentRefundStatePlugin`. `StartRefundAsync` answers completed for a `refunded`
+  refund and pending for `queued`, `pending` and `processing`, so the host keeps the amount reserved, and
+  `GetRefundStateAsync` reads `GET /v2/payments/{id}/refunds/{refundId}` until the refund is completed or failed
+  (`failed`, `canceled`). A status the plugin does not know is raised, never reported as done.
 - Tests that record every log line of create, status, refund (refusals and transport failures) and the webhook, and prove that no API key, Mollie error text, payer email, mandate or customer detail reaches a log.
+
+### Changed
+
+- The SDK pin moves from 3.11.0 to 3.19.0 and `minHostVersion` from 0.10.0 to 0.12.0, the first Hostpanel that ships
+  it; the manifest names the package in `sdkPackageVersion`.
+- `RefundAsync(RefundInstruction, ...)` now goes through `StartRefundAsync` and answers the same reference as before.
 
 ## [1.2.2]
 
